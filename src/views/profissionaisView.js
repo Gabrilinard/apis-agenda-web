@@ -66,11 +66,14 @@ router.get('/profissionais/:id', async (req, res) => {
         CONCAT(u.nome, ' ', u.sobrenome) as nomeCompleto,
         u.tipoProfissional,
         u.especialidadeMedica,
+        u.especialidades,
         u.genero,
         u.email,
         u.telefone,
         u.ufRegiao,
         u.cidade,
+        u.latitude,
+        u.longitude,
         u.modalidade,
         u.publicoAtendido,
         u.valorConsulta,
@@ -93,8 +96,15 @@ router.get('/profissionais/:id', async (req, res) => {
     if (!rows.length) {
       return res.status(404).json({ error: 'Profissional não encontrado' });
     }
-    
-    res.json(rows[0]);
+
+    const profissional = rows[0];
+    try {
+      profissional.especialidades = profissional.especialidades ? JSON.parse(profissional.especialidades) : [];
+    } catch {
+      profissional.especialidades = [];
+    }
+
+    res.json(profissional);
   } catch (err) {
     res.status(500).json({ error: 'Erro ao buscar profissional' });
   }
