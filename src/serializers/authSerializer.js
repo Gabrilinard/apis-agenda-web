@@ -1,3 +1,13 @@
+const parseEspecialidades = (raw) => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const serializeLogin = (user, token) => {
   return {
     token,
@@ -11,6 +21,7 @@ const serializeLogin = (user, token) => {
       genero: user.genero || null,
       tipoUsuario: user.tipoUsuario || 'paciente',
       tipoProfissional: user.tipoProfissional || null,
+      especialidades: parseEspecialidades(user.especialidades),
       aceitandoConsultas: Number(user.aceitandoConsultas)
     }
   };

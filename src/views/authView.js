@@ -337,6 +337,7 @@ router.post('/register', registerLimiter, async (req, res) => {
     tipoUsuario,
     tipoProfissional,
     especialidadeMedica,
+    especialidades,
     profissaoCustomizada,
     numeroConselho,
     ufRegiao,
@@ -414,6 +415,13 @@ router.post('/register', registerLimiter, async (req, res) => {
     }
   }
 
+  // Médicos e psicólogos podem escolher mais de uma especialidade/área de atuação
+  // (ex: Clínico Geral e Neurologista) — a primeira da lista é a especialidade
+  // "principal", usada onde só cabe um valor (categoria de busca, badges antigos etc).
+  const especialidadesArray = Array.isArray(especialidades)
+    ? especialidades.map((e) => String(e || '').trim()).filter(Boolean)
+    : (especialidadeMedica && especialidadeMedica.trim() ? [especialidadeMedica.trim()] : []);
+
   if (tipoUsuario === 'profissional') {
     if (!tipoProfissional) {
       return res.status(400).json({ error: 'Tipo de profissional é obrigatório.' });
@@ -422,8 +430,11 @@ router.post('/register', registerLimiter, async (req, res) => {
     if (!tiposValidos.includes(tipoProfissional)) {
       return res.status(400).json({ error: 'Tipo de profissional inválido.' });
     }
-    if (tipoProfissional === 'medico' && (!especialidadeMedica || !especialidadeMedica.trim())) {
-      return res.status(400).json({ error: 'Especialidade médica é obrigatória para médicos.' });
+    if (tipoProfissional === 'medico' && especialidadesArray.length === 0) {
+      return res.status(400).json({ error: 'Selecione ao menos uma especialidade médica.' });
+    }
+    if (tipoProfissional === 'psicologo' && especialidadesArray.length === 0) {
+      return res.status(400).json({ error: 'Selecione ao menos uma área de atuação.' });
     }
     if (tipoProfissional === 'outros' && (!profissaoCustomizada || !profissaoCustomizada.trim())) {
       return res.status(400).json({ error: 'Profissão customizada é obrigatória quando selecionar "Outros".' });
@@ -473,8 +484,11 @@ router.post('/register', registerLimiter, async (req, res) => {
       if (genero) { fields.push('genero = ?'); values.push(genero); }
 
       const tipoProfissionalFinal =
-        tipoProfissional === 'medico' ? especialidadeMedica : tipoProfissional === 'outros' ? profissaoCustomizada : tipoProfissional;
+        tipoProfissional === 'medico' ? especialidadesArray[0] : tipoProfissional === 'outros' ? profissaoCustomizada : tipoProfissional;
       fields.push('tipoProfissional = ?'); values.push(tipoProfissionalFinal);
+      if (tipoProfissional === 'medico' || tipoProfissional === 'psicologo') {
+        fields.push('especialidades = ?'); values.push(JSON.stringify(especialidadesArray));
+      }
       fields.push('numeroConselho = ?'); values.push(numeroConselho.trim());
       fields.push('ufRegiao = ?'); values.push(ufRegiao.trim());
       if (cidade) { fields.push('cidade = ?'); values.push(cidade.trim()); }
@@ -524,8 +538,14 @@ router.post('/register', registerLimiter, async (req, res) => {
       placeholders += ', ?';
 
       const tipoProfissionalFinal =
-        tipoProfissional === 'medico' ? especialidadeMedica : tipoProfissional === 'outros' ? profissaoCustomizada : tipoProfissional;
+        tipoProfissional === 'medico' ? especialidadesArray[0] : tipoProfissional === 'outros' ? profissaoCustomizada : tipoProfissional;
       values.push(tipoProfissionalFinal);
+
+      if (tipoProfissional === 'medico' || tipoProfissional === 'psicologo') {
+        query += ', especialidades';
+        placeholders += ', ?';
+        values.push(JSON.stringify(especialidadesArray));
+      }
 
       query += ', numeroConselho';
       placeholders += ', ?';

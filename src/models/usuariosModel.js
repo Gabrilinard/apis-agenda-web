@@ -1,14 +1,26 @@
 const { dbPromise, pool } = require('../db');
 
+const parseEspecialidades = (raw) => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const findByEmail = async (email) => {
   const [rows] = await dbPromise.query('SELECT * FROM usuario WHERE email = ? LIMIT 1', [email]);
   return rows && rows[0] ? rows[0] : null;
 };
 
 const findBasicById = (id, cb) => {
-  pool.query('SELECT id, nome, sobrenome, telefone, email, cpf, genero, tipoUsuario, tipoProfissional FROM usuario WHERE id = ? LIMIT 1', [id], (err, rows) => {
+  pool.query('SELECT id, nome, sobrenome, telefone, email, cpf, genero, tipoUsuario, tipoProfissional, especialidades FROM usuario WHERE id = ? LIMIT 1', [id], (err, rows) => {
     if (err) return cb(err);
-    cb(null, rows && rows[0] ? rows[0] : null);
+    const row = rows && rows[0] ? rows[0] : null;
+    if (row) row.especialidades = parseEspecialidades(row.especialidades);
+    cb(null, row);
   });
 };
 
@@ -92,10 +104,12 @@ const listLoggedUsers = (cb) => {
 
 const getUserInfoById = (id, cb) => {
   const query =
-    'SELECT id, tipoUsuario, nome, sobrenome, email, telefone, genero, tipoProfissional, especialidadeMedica, profissaoCustomizada, numeroConselho, latitude, longitude, cidade, ufRegiao, descricao, publicoAtendido, modalidade, valorConsulta, valorPresencial, valorOnline, valorDomiciliar, diasAtendimento, horariosAtendimento, aceitandoConsultas FROM usuario WHERE id = ?';
+    'SELECT id, tipoUsuario, nome, sobrenome, email, telefone, genero, tipoProfissional, especialidadeMedica, especialidades, profissaoCustomizada, numeroConselho, latitude, longitude, cidade, ufRegiao, descricao, publicoAtendido, modalidade, valorConsulta, valorPresencial, valorOnline, valorDomiciliar, diasAtendimento, horariosAtendimento, aceitandoConsultas FROM usuario WHERE id = ?';
   pool.query(query, [id], (err, rows) => {
     if (err) return cb(err);
-    cb(null, rows && rows[0] ? rows[0] : null);
+    const row = rows && rows[0] ? rows[0] : null;
+    if (row) row.especialidades = parseEspecialidades(row.especialidades);
+    cb(null, row);
   });
 };
 
@@ -146,6 +160,10 @@ const updateInformacoes = (id, payload, cb) => {
   if (payload.tipoProfissional !== undefined) {
     updates.push('tipoProfissional = ?');
     values.push(payload.tipoProfissional);
+  }
+  if (payload.especialidades !== undefined) {
+    updates.push('especialidades = ?');
+    values.push(Array.isArray(payload.especialidades) ? JSON.stringify(payload.especialidades) : null);
   }
   if (payload.descricao !== undefined) {
     updates.push('descricao = ?');
@@ -310,6 +328,7 @@ const removerPerfilProfissional = async (usuarioId) => {
        nomeEmpresa = NULL,
        tipoProfissional = NULL,
        especialidadeMedica = NULL,
+       especialidades = NULL,
        profissaoCustomizada = NULL,
        horarioTreino = NULL,
        numeroConselho = NULL,
