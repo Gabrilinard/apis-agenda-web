@@ -682,6 +682,9 @@ router.post('/login', loginLimiter, (req, res) => {
 });
 
 router.get('/user/:id', authenticate, (req, res) => {
+  if (Number(req.params.id) !== req.userId) {
+    return res.status(403).json({ error: 'Você só pode ver os seus próprios dados.' });
+  }
   usuariosModel.findBasicById(req.params.id, (err, userRow) => {
     if (err || !userRow) return res.status(404).json({ error: 'Usuário não encontrado' });
     res.json(userRow);

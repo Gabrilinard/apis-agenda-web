@@ -68,9 +68,9 @@ describe('GET /uploads/:filename — download de arquivos locais exige token ass
   });
 });
 
-describe('getFileUrl (middlewares/upload.js) — a URL devolvida ao front-end já vem com o token', () => {
+describe('getFileUrl (services/armazenamento.js) — a URL devolvida ao front-end já vem com o token', () => {
   test('para armazenamento local, getFileUrl embute um token JWT de curta duração na URL', async () => {
-    const { getFileUrl } = require('../middlewares/upload');
+    const { getFileUrl } = require('../services/armazenamento');
     const url = await getFileUrl(`/uploads/${NOME_ARQUIVO}`);
     expect(url).toMatch(new RegExp(`^/uploads/${NOME_ARQUIVO}\\?token=`));
 
