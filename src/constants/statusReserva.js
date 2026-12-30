@@ -15,10 +15,12 @@ const TRANSICOES = {
   // O profissional pode voltar atrás e o paciente pode pedir outro horário.
   negado: ['pendente', 'aguardando_confirmacao_paciente', 'confirmado'],
 
+  // Ninguém ocupou a vaga, mas quem liberou pode ter comparecido assim mesmo.
+  expirado: ['atendido', 'ausente'],
+
   // Finais.
   cancelado: [],
   transferido: [],
-  expirado: [],
 };
 
 const STATUS = Object.keys(TRANSICOES);
