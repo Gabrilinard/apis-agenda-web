@@ -4,6 +4,8 @@ const path = require('path');
 const usuariosModel = require('../models/usuariosModel');
 const auditModel = require('../models/auditModel');
 const { authenticate } = require('../middlewares/auth');
+const { buscaCpfLimiter } = require('../middlewares/rateLimit');
+const { apenasProfissional } = require('../services/permissoes');
 
 const uploadsDir = path.join(__dirname, '../../uploads');
 const apagarArquivoLocal = (stored) => {
@@ -15,13 +17,6 @@ const apagarArquivoLocal = (stored) => {
 const router = express.Router();
 
 router.use(authenticate);
-
-router.get('/usuarios/logados', (req, res) => {
-  usuariosModel.listLoggedUsers((err, results) => {
-    if (err) return res.status(500).send('Erro ao buscar usuários logados');
-    res.json(results);
-  });
-});
 
 router.get('/usuarios/solicitarDados/:id', (req, res) => {
   usuariosModel.getUserInfoById(req.params.id, (err, row) => {
@@ -38,7 +33,7 @@ router.get('/usuarios/solicitarDados/:id', (req, res) => {
   });
 });
 
-router.get('/usuarios/buscarPorCPF/:cpf', (req, res) => {
+router.get('/usuarios/buscarPorCPF/:cpf', apenasProfissional, buscaCpfLimiter, (req, res) => {
   const cpf = String(req.params.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) {
     return res.status(400).json({ error: 'CPF deve conter 11 dígitos.' });
@@ -46,6 +41,13 @@ router.get('/usuarios/buscarPorCPF/:cpf', (req, res) => {
 
   usuariosModel.findByCpf(cpf, (err, row) => {
     if (err) return res.status(500).json({ error: 'Erro ao buscar usuário por CPF' });
+    auditModel.registrar({
+      usuarioId: req.userId,
+      evento: 'busca_cpf',
+      sucesso: Boolean(row),
+      ip: req.ip,
+      detalhe: row ? `usuario ${row.id}` : 'cpf não encontrado',
+    });
     if (!row) return res.status(404).json({ error: 'Usuário não encontrado com este CPF.' });
     res.json(row);
   });

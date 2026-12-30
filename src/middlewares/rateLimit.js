@@ -27,4 +27,14 @@ const forgotPasswordLimiter = rateLimit({
   message: { error: 'Muitas solicitações de redefinição de senha. Tente novamente em alguns minutos.' },
 });
 
-module.exports = { loginLimiter, registerLimiter, forgotPasswordLimiter };
+// Por usuário, e não por IP: a rota exige login, e uma clínica inteira pode dividir o mesmo IP.
+const buscaCpfLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  keyGenerator: (req) => String(req.userId),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas buscas por CPF. Tente novamente em alguns minutos.' },
+});
+
+module.exports = { loginLimiter, registerLimiter, forgotPasswordLimiter, buscaCpfLimiter };

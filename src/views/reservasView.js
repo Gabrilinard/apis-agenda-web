@@ -1,8 +1,9 @@
 const express = require('express');
-const { upload, USE_S3 } = require('../middlewares/upload');
+const { receberArquivo } = require('../middlewares/upload');
 const { authenticate } = require('../middlewares/auth');
 const usuariosModel = require('../models/usuariosModel');
 const contatosModel = require('../models/contatosModel');
+const { salvarArquivo } = require('../services/armazenamento');
 const { estaAberta } = require('../constants/statusReserva');
 const { autorizarReserva, exigirMudancaPara } = require('../services/permissoes');
 const { definirParticipantes, criarReserva } = require('../services/reservas/criacao');
@@ -21,12 +22,7 @@ router.use(authenticate);
 
 const atorDaReserva = (req) => ({ id: req.userId, papel: req.papel });
 
-const caminhoDoArquivo = (file) => {
-  if (!file) return null;
-  return USE_S3 ? file.key : `/uploads/${file.filename}`;
-};
-
-router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => {
+router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) => {
   try {
     const tipo = await contatosModel.buscarTipoUsuario(req.userId);
     if (!tipo) return res.status(401).json({ error: 'Usuário não encontrado.' });
@@ -43,7 +39,7 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
     }
 
     const id = await criarReserva(req.body, participantes, {
-      arquivoUrgencia: caminhoDoArquivo(req.file),
+      arquivoUrgencia: await salvarArquivo(req.file),
       solicitanteId: req.userId,
     });
     res.json({ success: true, id });
@@ -55,7 +51,7 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
 
 router.get('/reservas/:id', async (req, res) => {
   try {
-    res.json(await listarReservas({ usuario_id: req.userId }));
+    res.json(await listarReservas({ usuario_id: req.userId }, req.userId));
   } catch {
     res.status(500).json({ error: 'Erro ao buscar reservas' });
   }
@@ -68,7 +64,7 @@ router.get('/reservas', async (req, res) => {
 
     const { filtro, erro } = definirFiltro(req.query, req.userId, tipo === 'profissional');
     if (erro) return res.status(403).json({ error: erro });
-    res.json(await listarReservas(filtro));
+    res.json(await listarReservas(filtro, req.userId));
   } catch {
     res.status(500).json({ error: 'Erro ao buscar reservas' });
   }

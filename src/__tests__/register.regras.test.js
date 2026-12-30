@@ -32,6 +32,7 @@ jest.mock('../middlewares/rateLimit', () => ({
   loginLimiter: (req, res, next) => next(),
   registerLimiter: (req, res, next) => next(),
   forgotPasswordLimiter: (req, res, next) => next(),
+  buscaCpfLimiter: (req, res, next) => next(),
 }));
 
 const { createApp } = require('../app');
