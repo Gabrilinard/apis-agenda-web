@@ -10,7 +10,7 @@ const createQueryRouter = () => {
 
   const normalizar = (sql) => String(sql).replace(/\s+/g, ' ').trim();
 
-  const defaultRoutes = [{ sqlPattern: /INSERT INTO log_acesso/, handler: () => ({ insertId: 1, affectedRows: 1 }) }];
+  const defaultRoutes = [{ sqlPattern: /INSERT INTO (log_acesso|reserva_eventos)/, handler: () => ({ insertId: 1, affectedRows: 1 }) }];
 
   const resolveFor = (sql, params) => {
     const sqlNormalizado = normalizar(sql);

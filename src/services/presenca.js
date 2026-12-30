@@ -1,4 +1,6 @@
 const reservasModel = require('../models/reservasModel');
+const { TIPO, SISTEMA } = require('../constants/eventosReserva');
+const { registrarEvento } = require('./reservas/eventos');
 
 const HORAS_PRESENCA_AUTOMATICA = 24;
 
@@ -18,7 +20,14 @@ const aceiteConfirmaPresenca = (dia, horario, agora) => {
 const registrarAceite = async (reservaId, dia, horario) => {
   if (!aceiteConfirmaPresenca(dia, horario)) return false;
   await reservasModel.marcarPresencaConfirmada(reservaId);
+  await registrarEvento({ reservaId, tipo: TIPO.PRESENCA, ator: SISTEMA });
   return true;
 };
 
-module.exports = { horasAteConsulta, aceiteConfirmaPresenca, registrarAceite };
+const confirmarPresenca = async (reservaId, pacienteId) => {
+  const { encontrada, mudou } = await reservasModel.confirmarPresenca(reservaId, pacienteId);
+  if (mudou) await registrarEvento({ reservaId, tipo: TIPO.PRESENCA, ator: { id: pacienteId, papel: 'paciente' } });
+  return encontrada;
+};
+
+module.exports = { horasAteConsulta, aceiteConfirmaPresenca, registrarAceite, confirmarPresenca };
