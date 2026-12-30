@@ -32,7 +32,7 @@ const prepararBanco = (tipoUsuario) => {
   dbRouter.on(/SELECT nome, sobrenome, email, genero FROM usuario WHERE id/, () => [
     { nome: 'Paulo', sobrenome: 'Teste', email: 'prof@teste.com', genero: 'masculino' },
   ]);
-  dbRouter.on(/SELECT nome, email FROM usuario WHERE id/, () => [{ nome: 'Ana', email: 'ana@teste.com' }]);
+  dbRouter.on(/SELECT nome, sobrenome, email FROM usuario WHERE id/, () => [{ nome: 'Ana', email: 'ana@teste.com' }]);
 };
 
 const pedir = (id, extra = {}) => request(app)
