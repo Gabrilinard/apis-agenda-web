@@ -6,7 +6,7 @@ const profissionaisModel = require('../models/profissionaisModel');
 const usuariosModel = require('../models/usuariosModel');
 const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
-const { emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailBloqueioPaciente } = require('../email');
+const { emailPedidoRecebido, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailBloqueioPaciente } = require('../email');
 const { authenticate } = require('../middlewares/auth');
 
 const router = express.Router();
@@ -98,6 +98,25 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
                 dia: dia || '',
                 horario: horario || '',
               }).catch(e => console.error('[nova consulta email]', e.message));
+            }
+
+            // Só quando o próprio paciente pediu. Usa o e-mail da conta, não o do corpo da
+            // requisição, para a rota não servir de envio para endereços de terceiros.
+            if (solicitante.tipoUsuario !== 'profissional') {
+              dbPromise.query('SELECT nome, email FROM usuario WHERE id = ? LIMIT 1', [req.userId])
+                .then(([[paciente]]) => {
+                  if (!paciente?.email) return;
+                  return emailPedidoRecebido({
+                    pacienteEmail: paciente.email,
+                    pacienteNome: paciente.nome,
+                    profissionalNome: `${prof.nome} ${prof.sobrenome}`,
+                    profissionalGenero: prof.genero,
+                    dia: dia || '',
+                    horario: horario || '',
+                    isUrgente: isUrgenteBoolean,
+                  });
+                })
+                .catch(e => console.error('[pedido recebido email]', e.message));
             }
           })
           .catch(() => {});
