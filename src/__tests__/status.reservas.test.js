@@ -84,8 +84,12 @@ test('toda mudança permitida leva a um status da lista', () => {
   Object.values(TRANSICOES).flat().forEach((status) => expect(STATUS).toContain(status));
 });
 
-test('cancelado, transferido e expirado são finais', () => {
-  ['cancelado', 'transferido', 'expirado'].forEach((s) => expect(TRANSICOES[s]).toEqual([]));
+test('cancelado e transferido são finais', () => {
+  ['cancelado', 'transferido'].forEach((s) => expect(TRANSICOES[s]).toEqual([]));
+});
+
+test('vaga expirada só aceita marcar presença ou falta', () => {
+  expect(TRANSICOES.expirado).toEqual(['atendido', 'ausente']);
 });
 
 test('atendido é gravado como atendido, não como confirmado', async () => {
