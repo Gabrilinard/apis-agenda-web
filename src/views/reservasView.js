@@ -8,6 +8,7 @@ const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
 const { emailPedidoRecebido, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailBloqueioPaciente } = require('../email');
 const { authenticate } = require('../middlewares/auth');
+const { autorizarReserva, respostaDoPacientePermitida } = require('../services/permissoes');
 
 const router = express.Router();
 
@@ -18,20 +19,6 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
 
   const [[solicitante]] = await dbPromise.query('SELECT tipoUsuario FROM usuario WHERE id = ? LIMIT 1', [req.userId]);
   if (!solicitante) return res.status(401).json({ error: 'Usuário não encontrado.' });
-
-  // Profissional pode criar reserva em nome de um paciente (busca por CPF), mas sempre como ele mesmo.
-  // Paciente só pode criar reserva para si mesmo.
-  const usuarioIdFinal = solicitante.tipoUsuario === 'profissional' ? (usuario_id || null) : req.userId;
-
-  if (usuarioIdFinal) {
-    const bloqueio = await usuariosModel.getBloqueio(usuarioIdFinal);
-    if (bloqueio) {
-      const ateFmt = new Date(bloqueio.bloqueado_ate).toLocaleDateString('pt-BR');
-      return res.status(403).json({
-        error: `Este paciente está temporariamente impedido de agendar novas consultas até ${ateFmt} (${bloqueio.motivo_bloqueio || 'faltas em consultas confirmadas'}).`,
-      });
-    }
-  }
 
   const arquivo_urgencia = req.file
     ? (USE_S3 ? req.file.key : `/uploads/${req.file.filename}`)
@@ -55,7 +42,21 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
     profissionalIdFinal = req.userId;
   }
 
-  const statusFinal = status || 'pendente';
+  // Na própria agenda, o profissional marca para um paciente (busca por CPF) e escolhe o status.
+  // Em qualquer outro caso quem pede é paciente: a reserva é dele e começa pendente.
+  const naPropriaAgenda = solicitante.tipoUsuario === 'profissional' && Number(profissionalIdFinal) === req.userId;
+  const usuarioIdFinal = naPropriaAgenda ? (usuario_id || null) : req.userId;
+  const statusFinal = naPropriaAgenda ? (status || 'pendente') : 'pendente';
+
+  if (usuarioIdFinal) {
+    const bloqueio = await usuariosModel.getBloqueio(usuarioIdFinal);
+    if (bloqueio) {
+      const ateFmt = new Date(bloqueio.bloqueado_ate).toLocaleDateString('pt-BR');
+      return res.status(403).json({
+        error: `Este paciente está temporariamente impedido de agendar novas consultas até ${ateFmt} (${bloqueio.motivo_bloqueio || 'faltas em consultas confirmadas'}).`,
+      });
+    }
+  }
 
   reservasModel.createReserva(
     {
@@ -102,7 +103,7 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
 
             // Só quando o próprio paciente pediu. Usa o e-mail da conta, não o do corpo da
             // requisição, para a rota não servir de envio para endereços de terceiros.
-            if (solicitante.tipoUsuario !== 'profissional') {
+            if (!naPropriaAgenda) {
               dbPromise.query('SELECT nome, email FROM usuario WHERE id = ? LIMIT 1', [req.userId])
                 .then(([[paciente]]) => {
                   if (!paciente?.email) return;
@@ -134,21 +135,6 @@ router.get('/reservas/:id', (req, res) => {
       if (r.arquivo_urgencia) r.arquivo_urgencia = await getFileUrl(r.arquivo_urgencia);
     }
     res.json(results);
-  });
-});
-
-router.delete('/reservas', (req, res) => {
-  const { usuario, horario, dia } = req.body;
-  if (!usuario || !horario || !dia) {
-    return res.status(400).json({ error: 'Usuário, horário e dia são obrigatórios.' });
-  }
-
-  reservasModel.deleteByUsuarioHorarioDia(usuario, horario, dia, (err, result) => {
-    if (err) return res.status(500).json({ error: 'Erro ao remover a reserva.' });
-    if (!result || result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Nenhuma reserva encontrada para este usuário, horário e dia.' });
-    }
-    res.status(200).json({ message: 'Reserva removida com sucesso.' });
   });
 });
 
@@ -201,9 +187,17 @@ router.get('/reservas', async (req, res) => {
   }
 });
 
-router.patch('/reservas/:id', async (req, res) => {
+router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) => {
   const id = req.params.id;
-  const body = req.body || {};
+  let body = req.body || {};
+
+  if (req.papel === 'paciente') {
+    if (!respostaDoPacientePermitida(req.reserva, body.status)) {
+      return res.status(403).json({ error: 'Você só pode aceitar ou recusar um horário proposto pelo profissional.' });
+    }
+    // Vale o horário que o profissional propôs, não o que vier na requisição.
+    body = { status: body.status };
+  }
 
   try {
     await new Promise((resolve, reject) => {
@@ -314,16 +308,6 @@ router.patch('/reservas/:id/confirmar-presenca', async (req, res) => {
   }
 });
 
-router.put('/reservas/:id', async (req, res) => {
-  try {
-    const result = await reservasModel.updateReserva(req.params.id, req.body || {});
-    if (!result.found) return res.status(404).json({ error: 'Reserva não encontrada' });
-    res.status(200).json({ message: 'Reserva atualizada com sucesso!' });
-  } catch {
-    res.status(500).json({ error: 'Erro ao atualizar a reserva' });
-  }
-});
-
 router.delete('/reservas/:id', async (req, res) => {
   try {
     const [[reserva]] = await dbPromise.query(
@@ -356,11 +340,8 @@ router.delete('/reservas/:id', async (req, res) => {
   }
 });
 
-router.put('/reservas/solicitar/:id', async (req, res) => {
-  const [[reservaAntes]] = await dbPromise.query(
-    'SELECT usuario_id, presenca_confirmada FROM reservas WHERE id = ? LIMIT 1',
-    [req.params.id]
-  );
+router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), (req, res) => {
+  const reservaAntes = req.reserva;
 
   reservasModel.setAusente(req.params.id, req.body?.motivoFalta, async (err, result) => {
     if (err) return res.status(500).json({ success: false, message: 'Erro ao atualizar status' });
@@ -397,7 +378,7 @@ router.put('/reservas/solicitar/:id', async (req, res) => {
   });
 });
 
-router.put('/reservas/marcarAtendido/:id', (req, res) => {
+router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), (req, res) => {
   reservasModel.setAtendido(req.params.id, (err, result) => {
     if (err) return res.status(500).json({ success: false, message: 'Erro ao atualizar status' });
     if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
@@ -405,18 +386,11 @@ router.put('/reservas/marcarAtendido/:id', (req, res) => {
   });
 });
 
-router.get('/reservas/extra', (req, res) => {
-  reservasModel.listExtra((err, results) => {
-    if (err) return res.status(500).json({ error: 'Erro interno do servidor' });
-    res.json(results);
-  });
-});
-
-router.patch('/reservas/negado/:id', async (req, res) => {
-  const { status, motivoNegacao } = req.body || {};
+router.patch('/reservas/negado/:id', autorizarReserva('negar'), async (req, res) => {
+  const { motivoNegacao } = req.body || {};
   try {
     await new Promise((resolve, reject) => {
-      reservasModel.setNegado(req.params.id, status, motivoNegacao, (err) => err ? reject(err) : resolve());
+      reservasModel.setNegado(req.params.id, 'negado', motivoNegacao, (err) => err ? reject(err) : resolve());
     });
 
     dbPromise.query(`
@@ -446,12 +420,12 @@ router.patch('/reservas/negado/:id', async (req, res) => {
   }
 });
 
-router.patch('/reservas/editar/:id', async (req, res) => {
+router.patch('/reservas/editar/:id', autorizarReserva('editar'), async (req, res) => {
   try {
     const { dia, horario } = req.body || {};
-    const [[atual]] = await dbPromise.query('SELECT * FROM reservas WHERE id = ? LIMIT 1', [req.params.id]);
+    const atual = req.reserva;
 
-    if (atual && atual.status !== 'liberado' && (String(atual.dia).split('T')[0] !== String(dia).split('T')[0] || atual.horario !== horario)) {
+    if (atual.status !== 'liberado' && (String(atual.dia).split('T')[0] !== String(dia).split('T')[0] || atual.horario !== horario)) {
       await new Promise((resolve) => {
         reservasModel.createReserva({
           nome: atual.nome, sobrenome: atual.sobrenome, telefone: atual.telefone, email: atual.email,
