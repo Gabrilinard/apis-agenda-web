@@ -193,7 +193,9 @@ const emailConsultaNegada = async ({ pacienteEmail, pacienteNome, profissionalNo
   `);
 };
 
-const emailConsultaConfirmada = async ({ pacienteEmail, pacienteNome, profissionalEmail, profissionalNome, profissionalGenero, dia, horario }) => {
+const AVISO_PRESENCA_AUTOMATICA = '<p><strong>Sua presença já está confirmada</strong>, porque faltam menos de 24h para a consulta. Se não puder ir, libere o horário em Minhas Consultas para outro paciente.</p>';
+
+const emailConsultaConfirmada = async ({ pacienteEmail, pacienteNome, profissionalEmail, profissionalNome, profissionalGenero, dia, horario, presencaConfirmada }) => {
   const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
   await send(pacienteEmail, 'Consulta confirmada! — Agende Aqui', `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
@@ -205,6 +207,7 @@ const emailConsultaConfirmada = async ({ pacienteEmail, pacienteNome, profission
         <tr><td style="padding:8px 0;color:#666;font-size:13px">Horário</td><td style="padding:8px 0;font-weight:600">${horario}</td></tr>
         <tr><td style="padding:8px 0;color:#666;font-size:13px">Profissional</td><td style="padding:8px 0;font-weight:600">${profissionalTratado}</td></tr>
       </table>
+      ${presencaConfirmada ? AVISO_PRESENCA_AUTOMATICA : ''}
       <p style="color:#666;font-size:13px">Acompanhe o status da sua consulta em Minhas Consultas.</p>
     </div>
   `);
@@ -218,7 +221,7 @@ const emailConsultaConfirmada = async ({ pacienteEmail, pacienteNome, profission
   `);
 };
 
-const emailUrgenciaAceita = async ({ pacienteEmail, pacienteNome, profissionalEmail, profissionalNome, profissionalGenero, dia, horario }) => {
+const emailUrgenciaAceita = async ({ pacienteEmail, pacienteNome, profissionalEmail, profissionalNome, profissionalGenero, dia, horario, presencaConfirmada }) => {
   const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
   await send(pacienteEmail, 'Consulta urgente confirmada! — Agende Aqui', `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
@@ -233,6 +236,7 @@ const emailUrgenciaAceita = async ({ pacienteEmail, pacienteNome, profissionalEm
         <tr><td style="padding:8px 0;color:#666;font-size:13px">Horário</td><td style="padding:8px 0;font-weight:600">${horario}</td></tr>
         <tr><td style="padding:8px 0;color:#666;font-size:13px">Profissional</td><td style="padding:8px 0;font-weight:600">${profissionalTratado}</td></tr>
       </table>
+      ${presencaConfirmada ? AVISO_PRESENCA_AUTOMATICA : ''}
       <p style="color:#666;font-size:13px">Acompanhe o status da sua consulta em Minhas Consultas.</p>
     </div>
   `);
