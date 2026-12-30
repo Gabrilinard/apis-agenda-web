@@ -5,6 +5,9 @@ const notificacoesPacienteModel = require('../models/notificacoesPacienteModel')
 const { emailLiberacaoSlot, emailNotificacaoVaga, emailConfirmacaoVaga } = require('../email');
 const { authenticate } = require('../middlewares/auth');
 
+const { ZERAR_PRESENCA } = require('../models/reservasModel');
+const { registrarAceite } = require('../services/presenca');
+
 const router = express.Router();
 
 router.use(authenticate);
@@ -70,9 +73,10 @@ const processarJanelaDesempate = async (chave) => {
 
   try {
     await dbPromise.query(
-      'UPDATE reservas SET dia = ?, horario = ?, horarioFinal = ?, status = "confirmado", reagendado_em = NOW() WHERE id = ?',
+      `UPDATE reservas SET dia = ?, horario = ?, horarioFinal = ?, status = "confirmado", reagendado_em = NOW(), ${ZERAR_PRESENCA} WHERE id = ?`,
       [notif.dia, notif.horario, notif.horarioFinal, reservaParaMover.id]
     );
+    await registrarAceite(reservaParaMover.id, notif.dia, notif.horario);
 
     if (notif.reserva_liberada_id) {
       await dbPromise.query('UPDATE reservas SET status = "transferido" WHERE id = ?', [notif.reserva_liberada_id]);
