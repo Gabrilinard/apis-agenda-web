@@ -185,7 +185,7 @@ describe('POST /register — validação de registro em conselho profissional (r
       .send({ ...baseProfissional, tipoProfissional: 'medico' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Especialidade médica é obrigatória/);
+    expect(res.body.error).toMatch(/Selecione ao menos uma especialidade médica/);
   });
 
   test('rejeita profissional "outros" sem profissão customizada', async () => {
