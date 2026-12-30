@@ -2,7 +2,9 @@ const { promisify } = require('util');
 const { dbPromise } = require('../../db');
 const reservasModel = require('../../models/reservasModel');
 const profissionaisModel = require('../../models/profissionaisModel');
+const { TIPO } = require('../../constants/eventosReserva');
 const { registrarAceite } = require('../presenca');
+const { registrarEvento } = require('./eventos');
 const { avisarNovaReserva } = require('./avisosNovaReserva');
 
 const inserirReserva = promisify(reservasModel.createReserva);
@@ -41,6 +43,10 @@ const criarReserva = async (corpo, participantes, { arquivoUrgencia, solicitante
   };
 
   const { insertId } = await inserirReserva(dados);
+  await registrarEvento({
+    reservaId: insertId, tipo: TIPO.CRIADA, para: dados.status,
+    ator: { id: solicitanteId, papel: naPropriaAgenda ? 'profissional' : 'paciente' },
+  });
   if (dados.status === 'confirmado') {
     await registrarAceite(insertId, dados.dia, dados.horario).catch((e) => console.error('[presenca automatica]', e.message));
   }
