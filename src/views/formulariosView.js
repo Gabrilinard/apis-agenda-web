@@ -1,7 +1,9 @@
 const express = require('express');
 const formulariosModel = require('../models/formulariosModel');
 const { serializeFormulario } = require('../serializers/formularioSerializer');
-const { upload, USE_S3, getFileUrl } = require('../middlewares/upload');
+const { receberArquivo } = require('../middlewares/upload');
+const { salvarArquivo, getFileUrl } = require('../services/armazenamento');
+const auditModel = require('../models/auditModel');
 const { authenticate } = require('../middlewares/auth');
 const { dbPromise } = require('../db');
 const { pode } = require('../services/permissoes');
@@ -10,7 +12,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/formularios', upload.single('exame_anexo'), async (req, res) => {
+router.post('/formularios', receberArquivo('exame_anexo'), async (req, res) => {
   let { reservaIds, tipoFormulario, tipoAtendimento, usuarioId, conteudo } = req.body || {};
 
   // O formulário de pré-consulta é sempre preenchido pelo próprio paciente — se um
@@ -39,16 +41,6 @@ router.post('/formularios', upload.single('exame_anexo'), async (req, res) => {
   // ele, então aceitar o valor do cliente daria acesso ao arquivo de outra pessoa.
   if (conteudo && typeof conteudo === 'object') delete conteudo.anexoExame;
   if (req.body) delete req.body.anexoExame;
-  if (req.file && conteudo && typeof conteudo === 'object') {
-    conteudo.anexoExame = USE_S3 ? req.file.key : `/uploads/${req.file.filename}`;
-  }
-
-  let conteudoStr;
-  try {
-    conteudoStr = JSON.stringify(conteudo ?? req.body);
-  } catch {
-    return res.status(400).json({ error: 'conteudo inválido para JSON.' });
-  }
 
   const ids = [...new Set(
     reservaIds.filter((id) => id !== null && id !== undefined && id !== '').map(Number).filter(Number.isInteger)
@@ -66,6 +58,16 @@ router.post('/formularios', upload.single('exame_anexo'), async (req, res) => {
   if (reservas.length !== ids.length || !reservas.every((r) => pode('enviar_formulario', r, req.userId))) {
     return res.status(403).json({ error: 'Você só pode enviar formulário das suas próprias consultas.' });
   }
+
+  if (req.file && conteudo && typeof conteudo === 'object') {
+    try {
+      conteudo.anexoExame = await salvarArquivo(req.file);
+    } catch (e) {
+      console.error('[formulario/anexo]', e.message);
+      return res.status(500).json({ error: 'Erro ao salvar o arquivo.' });
+    }
+  }
+  const conteudoStr = JSON.stringify(conteudo ?? req.body);
 
   // Paciente e profissional vêm da reserva, porque são eles que definem quem pode ler o formulário.
   const rows = reservas.map((r) => [
@@ -97,14 +99,18 @@ router.get('/formularios/reserva/:reservaId', (req, res) => {
     // medicamentos etc.) — só o paciente dono da consulta ou o profissional que vai
     // atendê-la podem lê-lo.
     const row = results[0];
-    if (row.usuario_id !== req.userId && row.profissional_id !== req.userId) {
+    const podeLer = row.usuario_id === req.userId || row.profissional_id === req.userId;
+    auditModel.registrar({
+      usuarioId: req.userId, evento: 'abriu_formulario', sucesso: podeLer, ip: req.ip, detalhe: `reserva ${reservaId}`,
+    });
+    if (!podeLer) {
       return res.status(403).json({ error: 'Você não tem permissão para ver este formulário.' });
     }
 
     const formulario = serializeFormulario(row);
     const anexoExame = formulario.conteudo?.anexoExame;
     if (anexoExame) {
-      formulario.conteudo.anexoExame = await getFileUrl(anexoExame);
+      formulario.conteudo.anexoExame = await getFileUrl(anexoExame, req.userId);
     }
     res.json(formulario);
   });

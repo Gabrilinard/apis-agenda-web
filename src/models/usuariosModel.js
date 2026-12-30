@@ -87,21 +87,6 @@ const updatePasswordAsync = async (id, hashedPassword) => {
   await dbPromise.query('UPDATE usuario SET senha = ? WHERE id = ?', [hashedPassword, id]);
 };
 
-const listLoggedUsers = (cb) => {
-  const query = `
-    SELECT DISTINCT 
-      u.id, 
-      u.nome, 
-      u.sobrenome, 
-      u.telefone, 
-      u.email 
-    FROM usuario u
-    INNER JOIN reservas r ON u.id = r.usuario_id
-    ORDER BY u.nome ASC;
-  `;
-  pool.query(query, cb);
-};
-
 const getUserInfoById = (id, cb) => {
   const query =
     'SELECT id, tipoUsuario, nome, sobrenome, email, telefone, genero, tipoProfissional, especialidadeMedica, especialidades, profissaoCustomizada, numeroConselho, latitude, longitude, cidade, ufRegiao, descricao, publicoAtendido, modalidade, valorConsulta, valorPresencial, valorOnline, valorDomiciliar, diasAtendimento, horariosAtendimento, aceitandoConsultas FROM usuario WHERE id = ?';
@@ -365,7 +350,6 @@ module.exports = {
   findResetToken,
   deleteResetToken,
   updatePasswordAsync,
-  listLoggedUsers,
   getUserInfoById,
   updateLocation,
   updateInformacoes,

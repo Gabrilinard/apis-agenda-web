@@ -1,6 +1,6 @@
 const { promisify } = require('util');
 const reservasModel = require('../../models/reservasModel');
-const { getFileUrl } = require('../../middlewares/upload');
+const { getFileUrl } = require('../armazenamento');
 
 const listar = promisify(reservasModel.list);
 
@@ -21,10 +21,10 @@ const definirFiltro = (query, usuarioId, ehProfissional) => {
     : { erro: 'Você só pode consultar a sua própria agenda.' };
 };
 
-const listarReservas = async (filtro) => {
+const listarReservas = async (filtro, usuarioId) => {
   const reservas = await listar(filtro);
   return Promise.all(reservas.map(async (reserva) => (
-    reserva.arquivo_urgencia ? { ...reserva, arquivo_urgencia: await getFileUrl(reserva.arquivo_urgencia) } : reserva
+    reserva.arquivo_urgencia ? { ...reserva, arquivo_urgencia: await getFileUrl(reserva.arquivo_urgencia, usuarioId) } : reserva
   )));
 };
 
