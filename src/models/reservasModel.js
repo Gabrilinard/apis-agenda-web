@@ -54,10 +54,6 @@ const getByUsuarioId = (usuarioId, cb) => {
   pool.query('SELECT * FROM reservas WHERE usuario_id = ?', [usuarioId], cb);
 };
 
-const deleteByUsuarioHorarioDia = (usuario, horario, dia, cb) => {
-  pool.query('DELETE FROM reservas WHERE usuario_id = ? AND horario = ? AND dia = ?', [usuario, horario, dia], cb);
-};
-
 const list = (filters, cb) => {
   const { profissional_id, usuario_id } = filters || {};
   let query = 'SELECT * FROM reservas';
@@ -116,19 +112,6 @@ const patchUpdate = (id, payload, cb) => {
   pool.query(`UPDATE reservas SET ${updates.join(', ')} WHERE id = ?`, values, cb);
 };
 
-const updateReserva = async (id, payload) => {
-  const { dia, horario, qntd_pessoa } = payload;
-  const [exist] = await dbPromise.query('SELECT * FROM reservas WHERE id = ? LIMIT 1', [id]);
-  if (!exist || exist.length === 0) return { found: false };
-  const [result] = await dbPromise.query('UPDATE reservas SET dia = ?, horario = ?, qntd_pessoa = ? WHERE id = ?', [
-    dia,
-    horario,
-    qntd_pessoa,
-    id
-  ]);
-  return { found: result.affectedRows > 0 };
-};
-
 const deleteById = (id, cb) => {
   pool.query('DELETE FROM reservas WHERE id = ?', [id], cb);
 };
@@ -139,21 +122,6 @@ const setAusente = (id, motivoFalta, cb) => {
 
 const setAtendido = (id, cb) => {
   pool.query('UPDATE reservas SET status = ?, motivoFalta = NULL WHERE id = ?', ['confirmado', id], cb);
-};
-
-const listExtra = (cb) => {
-  const query = `
-    SELECT 
-      reservas.id, 
-      reservas.dia, 
-      reservas.horario, 
-      usuario.nome, 
-      usuario.sobrenome, 
-      usuario.email 
-    FROM reservas
-    JOIN usuario ON reservas.usuario_id = usuario.id
-  `;
-  pool.query(query, cb);
 };
 
 const negarConflitantes = (id, profissional_id, dia, horario, cb) => {
@@ -290,14 +258,11 @@ module.exports = {
   listUrgenciasSemRespostaHaUmaHora,
   marcarLembreteUrgenciaEnviado,
   getByUsuarioId,
-  deleteByUsuarioHorarioDia,
   list,
   patchUpdate,
-  updateReserva,
   deleteById,
   setAusente,
   setAtendido,
-  listExtra,
   setNegado,
   editarReserva,
   negarConflitantes,
