@@ -3,13 +3,15 @@ const formulariosModel = require('../models/formulariosModel');
 const { serializeFormulario } = require('../serializers/formularioSerializer');
 const { upload, USE_S3, getFileUrl } = require('../middlewares/upload');
 const { authenticate } = require('../middlewares/auth');
+const { dbPromise } = require('../db');
+const { pode } = require('../services/permissoes');
 
 const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/formularios', upload.single('exame_anexo'), (req, res) => {
-  let { reservaIds, tipoFormulario, tipoAtendimento, usuarioId, profissionalId, conteudo } = req.body || {};
+router.post('/formularios', upload.single('exame_anexo'), async (req, res) => {
+  let { reservaIds, tipoFormulario, tipoAtendimento, usuarioId, conteudo } = req.body || {};
 
   // O formulário de pré-consulta é sempre preenchido pelo próprio paciente — se um
   // usuarioId vier no corpo da requisição, ele precisa ser o mesmo usuário autenticado,
@@ -33,6 +35,10 @@ router.post('/formularios', upload.single('exame_anexo'), (req, res) => {
     return res.status(400).json({ error: 'tipoFormulario é obrigatório.' });
   }
 
+  // O caminho do anexo só pode vir do upload feito aqui: a leitura gera um link assinado para
+  // ele, então aceitar o valor do cliente daria acesso ao arquivo de outra pessoa.
+  if (conteudo && typeof conteudo === 'object') delete conteudo.anexoExame;
+  if (req.body) delete req.body.anexoExame;
   if (req.file && conteudo && typeof conteudo === 'object') {
     conteudo.anexoExame = USE_S3 ? req.file.key : `/uploads/${req.file.filename}`;
   }
@@ -44,21 +50,32 @@ router.post('/formularios', upload.single('exame_anexo'), (req, res) => {
     return res.status(400).json({ error: 'conteudo inválido para JSON.' });
   }
 
-  const rows = reservaIds
-    .filter((id) => id !== null && id !== undefined && id !== '')
-    .map((id) => [
-      Number(id),
-      String(tipoFormulario).trim(),
-      tipoAtendimento ? String(tipoAtendimento).trim() : null,
-      usuarioId ? Number(usuarioId) : null,
-      profissionalId ? Number(profissionalId) : null,
-      conteudoStr
-    ])
-    .filter((r) => Number.isFinite(r[0]));
-
-  if (rows.length === 0) {
+  const ids = [...new Set(
+    reservaIds.filter((id) => id !== null && id !== undefined && id !== '').map(Number).filter(Number.isInteger)
+  )];
+  if (ids.length === 0) {
     return res.status(400).json({ error: 'Nenhum reservaId válido para salvar.' });
   }
+
+  let reservas;
+  try {
+    [reservas] = await dbPromise.query('SELECT id, usuario_id, profissional_id FROM reservas WHERE id IN (?)', [ids]);
+  } catch {
+    return res.status(500).json({ error: 'Erro ao salvar formulário.' });
+  }
+  if (reservas.length !== ids.length || !reservas.every((r) => pode('enviar_formulario', r, req.userId))) {
+    return res.status(403).json({ error: 'Você só pode enviar formulário das suas próprias consultas.' });
+  }
+
+  // Paciente e profissional vêm da reserva, porque são eles que definem quem pode ler o formulário.
+  const rows = reservas.map((r) => [
+    r.id,
+    String(tipoFormulario).trim(),
+    tipoAtendimento ? String(tipoAtendimento).trim() : null,
+    r.usuario_id,
+    r.profissional_id,
+    conteudoStr
+  ]);
 
   formulariosModel.upsertByReservaIds(rows, (err, result) => {
     if (err) return res.status(500).json({ error: 'Erro ao salvar formulário.' });
