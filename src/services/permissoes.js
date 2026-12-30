@@ -1,4 +1,5 @@
 const { dbPromise } = require('../db');
+const contatosModel = require('../models/contatosModel');
 const { podeMudar } = require('../constants/statusReserva');
 
 // Quem pode fazer o quê em uma reserva. Toda rota que altera reserva passa por aqui.
@@ -51,4 +52,15 @@ const exigirMudancaPara = (novoStatus) => (req, res, next) => {
   res.status(409).json({ error: MENSAGEM_MUDANCA_INVALIDA });
 };
 
-module.exports = { pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA };
+const apenasProfissional = async (req, res, next) => {
+  try {
+    const tipo = await contatosModel.buscarTipoUsuario(req.userId);
+    if (tipo !== 'profissional') return res.status(403).json({ error: 'Só profissionais podem fazer isso.' });
+    next();
+  } catch (e) {
+    console.error('[permissoes]', e.message);
+    res.status(500).json({ error: 'Erro ao verificar permissão.' });
+  }
+};
+
+module.exports = { apenasProfissional, pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA };
