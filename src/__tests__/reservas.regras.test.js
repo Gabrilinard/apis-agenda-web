@@ -49,8 +49,8 @@ describe('DELETE /reservas/:id — regra das 48h de antecedência (regra de neg�
 
   test('bloqueia o cancelamento quando faltam menos de 48h para a consulta', async () => {
     const { dia, horario } = diaHorarioDaqui(10); // daqui a 10h — dentro da janela protegida
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => [
-      { usuario_id: 1, profissional_id: 2, dia, horario },
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => [
+      { usuario_id: 1, profissional_id: 2, status: 'confirmado', dia, horario },
     ]);
 
     const res = await request(app)
@@ -63,10 +63,10 @@ describe('DELETE /reservas/:id — regra das 48h de antecedência (regra de neg�
 
   test('permite o cancelamento quando faltam mais de 48h para a consulta', async () => {
     const { dia, horario } = diaHorarioDaqui(72); // daqui a 72h — fora da janela protegida
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => [
-      { usuario_id: 1, profissional_id: 2, dia, horario },
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => [
+      { usuario_id: 1, profissional_id: 2, status: 'confirmado', dia, horario },
     ]);
-    dbRouter.on(/DELETE FROM reservas WHERE id = \?/, () => ({ affectedRows: 1 }));
+    dbRouter.on(/^UPDATE reservas SET status = 'cancelado' WHERE id = \?/, () => ({ affectedRows: 1 }));
 
     const res = await request(app)
       .delete('/reservas/123')
@@ -77,8 +77,8 @@ describe('DELETE /reservas/:id — regra das 48h de antecedência (regra de neg�
 
   test('exatamente 48h de antecedência ainda é bloqueado (limite é inclusivo/protetivo)', async () => {
     const { dia, horario } = diaHorarioDaqui(48);
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => [
-      { usuario_id: 1, profissional_id: 2, dia, horario },
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => [
+      { usuario_id: 1, profissional_id: 2, status: 'confirmado', dia, horario },
     ]);
 
     const res = await request(app)
@@ -92,10 +92,10 @@ describe('DELETE /reservas/:id — regra das 48h de antecedência (regra de neg�
 
   test('profissional pode excluir a reserva de um paciente mesmo dentro das 48h (regra só vale para o próprio paciente)', async () => {
     const { dia, horario } = diaHorarioDaqui(5); // dentro da janela — mas quem está agindo é o profissional
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => [
-      { usuario_id: 1, profissional_id: 2, dia, horario },
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => [
+      { usuario_id: 1, profissional_id: 2, status: 'confirmado', dia, horario },
     ]);
-    dbRouter.on(/DELETE FROM reservas WHERE id = \?/, () => ({ affectedRows: 1 }));
+    dbRouter.on(/^UPDATE reservas SET status = 'cancelado' WHERE id = \?/, () => ({ affectedRows: 1 }));
 
     const res = await request(app)
       .delete('/reservas/123')
@@ -105,7 +105,7 @@ describe('DELETE /reservas/:id — regra das 48h de antecedência (regra de neg�
   });
 
   test('retorna 404 quando a reserva não existe', async () => {
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => []);
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => []);
 
     const res = await request(app)
       .delete('/reservas/999')

@@ -1,9 +1,11 @@
 const { dbPromise } = require('../db');
+const { podeMudar } = require('../constants/statusReserva');
 
 // Quem pode fazer o quê em uma reserva. Toda rota que altera reserva passa por aqui.
 const REGRAS = {
   atualizar: ['profissional', 'paciente'], // o paciente só responde a uma proposta, ver respostaDoPacientePermitida
   negar: ['profissional'],
+  cancelar: ['paciente', 'profissional'],
   marcar_falta: ['profissional'],
   marcar_atendido: ['profissional'],
   editar: ['paciente', 'profissional'],
@@ -41,4 +43,12 @@ const autorizarReserva = (acao) => async (req, res, next) => {
   }
 };
 
-module.exports = { pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva };
+const MENSAGEM_MUDANCA_INVALIDA = 'Esta consulta já mudou de situação e não aceita mais essa ação. Atualize a página.';
+
+// Usar depois de autorizarReserva, nas rotas que sempre gravam o mesmo status.
+const exigirMudancaPara = (novoStatus) => (req, res, next) => {
+  if (podeMudar(req.reserva.status, novoStatus)) return next();
+  res.status(409).json({ error: MENSAGEM_MUDANCA_INVALIDA });
+};
+
+module.exports = { pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA };
