@@ -63,7 +63,7 @@ describe('RBAC — um usuário não pode agir sobre dados de outro (segurança)'
   beforeEach(() => dbRouter.reset());
 
   test('paciente não pode excluir uma reserva que não é dele nem em que ele é o profissional', async () => {
-    dbRouter.on(/SELECT usuario_id, profissional_id, dia, horario FROM reservas/, () => [
+    dbRouter.on(/^SELECT \* FROM reservas WHERE id = \?/, () => [
       { usuario_id: 77, profissional_id: 88, dia: '2099-01-01', horario: '10:00' },
     ]);
 
@@ -72,7 +72,7 @@ describe('RBAC — um usuário não pode agir sobre dados de outro (segurança)'
       .set('Authorization', `Bearer ${tokenPara(1)}`); // nem dono (77) nem profissional (88)
 
     expect(res.status).toBe(403);
-    expect(res.body.message).toMatch(/não tem permissão/);
+    expect(res.body.error).toMatch(/não tem permissão/);
   });
 
   test('paciente não consegue confirmar presença em uma reserva de outro paciente (a query já filtra por usuario_id)', async () => {

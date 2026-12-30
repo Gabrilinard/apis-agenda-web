@@ -1,4 +1,5 @@
 const { dbPromise, pool } = require('../db');
+const { STATUS_ABERTOS } = require('../constants/statusReserva');
 
 const COLUNA_LEMBRETE_PRESENCA = {
   48: 'lembrete_presenca_48h',
@@ -126,8 +127,9 @@ const patchUpdate = (id, payload, cb) => {
   pool.query(`UPDATE reservas SET ${updates.join(', ')} WHERE id = ?`, values, cb);
 };
 
-const deleteById = (id, cb) => {
-  pool.query('DELETE FROM reservas WHERE id = ?', [id], cb);
+// Cancelar não apaga a linha: o histórico é a base dos relatórios de cancelamento.
+const setCancelado = async (id) => {
+  await dbPromise.query("UPDATE reservas SET status = 'cancelado' WHERE id = ?", [id]);
 };
 
 const setAusente = (id, motivoFalta, cb) => {
@@ -135,7 +137,7 @@ const setAusente = (id, motivoFalta, cb) => {
 };
 
 const setAtendido = (id, cb) => {
-  pool.query('UPDATE reservas SET status = ?, motivoFalta = NULL WHERE id = ?', ['confirmado', id], cb);
+  pool.query('UPDATE reservas SET status = ?, motivoFalta = NULL WHERE id = ?', ['atendido', id], cb);
 };
 
 const negarConflitantes = (id, profissional_id, dia, horario, cb) => {
@@ -143,9 +145,17 @@ const negarConflitantes = (id, profissional_id, dia, horario, cb) => {
   const sql = `
     UPDATE reservas
     SET status = 'negado', motivoNegacao = 'Horário preenchido por outro paciente'
-    WHERE id != ? AND profissional_id = ? AND dia = ? AND horario = ? AND status != 'negado'
+    WHERE id != ? AND profissional_id = ? AND dia = ? AND horario = ? AND status IN (?)
   `;
-  pool.query(sql, [id, profissional_id, dia, horario], cb);
+  pool.query(sql, [id, profissional_id, dia, horario, STATUS_ABERTOS], cb);
+};
+
+// O horário de uma vaga liberada foi preenchido por fora da tela de vagas.
+const encerrarVagasPreenchidas = async (id, profissional_id, dia, horario) => {
+  await dbPromise.query(
+    "UPDATE reservas SET status = 'transferido' WHERE id != ? AND profissional_id = ? AND dia = ? AND horario = ? AND status = 'liberado'",
+    [id, profissional_id, dia, horario]
+  );
 };
 
 const getConflitantes = (id, profissional_id, dia, horario, cb) => {
@@ -154,9 +164,9 @@ const getConflitantes = (id, profissional_id, dia, horario, cb) => {
     SELECT r.id, u.nome AS pac_nome, u.sobrenome AS pac_sobrenome, u.email AS pac_email
     FROM reservas r
     LEFT JOIN usuario u ON r.usuario_id = u.id
-    WHERE r.id != ? AND r.profissional_id = ? AND r.dia = ? AND r.horario = ? AND r.status != 'negado'
+    WHERE r.id != ? AND r.profissional_id = ? AND r.dia = ? AND r.horario = ? AND r.status IN (?)
   `;
-  pool.query(sql, [id, profissional_id, dia, horario], cb);
+  pool.query(sql, [id, profissional_id, dia, horario, STATUS_ABERTOS], cb);
 };
 
 const setNegado = (id, status, motivoNegacao, cb) => {
@@ -237,7 +247,7 @@ const marcarPresencaConfirmada = async (id) => {
 
 const confirmarPresenca = async (id, usuario_id) => {
   const [result] = await dbPromise.query(
-    'UPDATE reservas SET presenca_confirmada = 1 WHERE id = ? AND usuario_id = ?',
+    'UPDATE reservas SET presenca_confirmada = 1 WHERE id = ? AND usuario_id = ? AND status = "confirmado"',
     [id, usuario_id]
   );
   return result.affectedRows > 0;
@@ -277,12 +287,13 @@ module.exports = {
   getByUsuarioId,
   list,
   patchUpdate,
-  deleteById,
+  setCancelado,
   setAusente,
   setAtendido,
   setNegado,
   editarReserva,
   negarConflitantes,
+  encerrarVagasPreenchidas,
   getConflitantes,
   listParaLembretePresenca,
   marcarLembretePresencaEnviado,
