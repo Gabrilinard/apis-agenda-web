@@ -21,4 +21,4 @@ const registrarAceite = async (reservaId, dia, horario) => {
   return true;
 };
 
-module.exports = { aceiteConfirmaPresenca, registrarAceite };
+module.exports = { horasAteConsulta, aceiteConfirmaPresenca, registrarAceite };
