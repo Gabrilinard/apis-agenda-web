@@ -1,13 +1,6 @@
 const { dbPromise, pool } = require('../db');
+const { COLUNA_LEMBRETE_PRESENCA } = require('./lembretesModel');
 const { STATUS_ABERTOS } = require('../constants/statusReserva');
-
-const COLUNA_LEMBRETE_PRESENCA = {
-  48: 'lembrete_presenca_48h',
-  36: 'lembrete_presenca_36h',
-  24: 'lembrete_presenca_24h',
-  18: 'lembrete_presenca_18h',
-  16: 'lembrete_presenca_16h',
-};
 
 // Mudou a data ou a hora: a presença e os lembretes valiam para o horário antigo. Sem zerar,
 // a consulta nova poderia ser liberada sem nenhum aviso ao paciente.
@@ -129,7 +122,26 @@ const patchUpdate = (id, payload, cb) => {
 
 // Cancelar não apaga a linha: o histórico é a base dos relatórios de cancelamento.
 const setCancelado = async (id) => {
-  await dbPromise.query("UPDATE reservas SET status = 'cancelado' WHERE id = ?", [id]);
+  const [result] = await dbPromise.query("UPDATE reservas SET status = 'cancelado' WHERE id = ?", [id]);
+  return result;
+};
+
+const setLiberado = async (id) => {
+  const [result] = await dbPromise.query('UPDATE reservas SET status = "liberado" WHERE id = ?', [id]);
+  return result;
+};
+
+// Quem liberou pode já ter usado a mesma reserva para pedir outro horário: aí ela não é mais a vaga.
+const setTransferido = async (id) => {
+  const [result] = await dbPromise.query('UPDATE reservas SET status = "transferido" WHERE id = ? AND status = "liberado"', [id]);
+  return result.affectedRows > 0;
+};
+
+const moverParaVaga = async (id, { dia, horario, horarioFinal }) => {
+  await dbPromise.query(
+    `UPDATE reservas SET dia = ?, horario = ?, horarioFinal = ?, status = "confirmado", reagendado_em = NOW(), ${ZERAR_PRESENCA} WHERE id = ?`,
+    [dia, horario, horarioFinal, id]
+  );
 };
 
 const setAusente = (id, motivoFalta, cb) => {
@@ -150,18 +162,18 @@ const negarConflitantes = (id, profissional_id, dia, horario, cb) => {
   pool.query(sql, [id, profissional_id, dia, horario, STATUS_ABERTOS], cb);
 };
 
-// O horário de uma vaga liberada foi preenchido por fora da tela de vagas.
-const encerrarVagasPreenchidas = async (id, profissional_id, dia, horario) => {
-  await dbPromise.query(
-    "UPDATE reservas SET status = 'transferido' WHERE id != ? AND profissional_id = ? AND dia = ? AND horario = ? AND status = 'liberado'",
-    [id, profissional_id, dia, horario]
+const listarVagasNoHorario = async (excetoId, profissional_id, dia, horario) => {
+  const [rows] = await dbPromise.query(
+    "SELECT id FROM reservas WHERE id != ? AND profissional_id = ? AND dia = ? AND horario = ? AND status = 'liberado'",
+    [excetoId, profissional_id, dia, horario]
   );
+  return rows;
 };
 
 const getConflitantes = (id, profissional_id, dia, horario, cb) => {
   if (!profissional_id || !dia || !horario) return cb(null, []);
   const sql = `
-    SELECT r.id, u.nome AS pac_nome, u.sobrenome AS pac_sobrenome, u.email AS pac_email
+    SELECT r.id, r.status, u.nome AS pac_nome, u.sobrenome AS pac_sobrenome, u.email AS pac_email
     FROM reservas r
     LEFT JOIN usuario u ON r.usuario_id = u.id
     WHERE r.id != ? AND r.profissional_id = ? AND r.dia = ? AND r.horario = ? AND r.status IN (?)
@@ -187,60 +199,6 @@ const editarReserva = async (id, payload) => {
   ]);
 };
 
-const listUrgenciasSemRespostaHaUmaHora = async () => {
-  const sql = `
-    SELECT r.id, r.dia, r.horario, r.descricao_urgencia, r.created_at, r.usuario_id, r.profissional_id,
-           r.lembrete_urgencia_enviado_em,
-           pac.nome AS pac_nome, pac.sobrenome AS pac_sobrenome, pac.email AS pac_email, pac.telefone AS pac_telefone,
-           prof.nome AS prof_nome, prof.sobrenome AS prof_sobrenome, prof.email AS prof_email, prof.genero AS prof_genero
-    FROM reservas r
-    LEFT JOIN usuario pac ON r.usuario_id = pac.id
-    LEFT JOIN usuario prof ON r.profissional_id = prof.id
-    WHERE r.is_urgente = 1
-      AND r.status = 'pendente'
-      AND r.created_at <= NOW() - INTERVAL 1 HOUR
-      AND (r.lembrete_urgencia_enviado_em IS NULL OR r.lembrete_urgencia_enviado_em <= NOW() - INTERVAL 1 HOUR)
-      AND prof.email IS NOT NULL
-      AND pac.email IS NOT NULL
-  `;
-  const [rows] = await dbPromise.query(sql);
-  return rows;
-};
-
-const marcarLembreteUrgenciaEnviado = async (id) => {
-  await dbPromise.query('UPDATE reservas SET lembrete_urgencia_enviado_em = NOW() WHERE id = ?', [id]);
-};
-
-// Dentro das 15h finais não há mais lembrete. Quem nunca foi avisado também não é liberado
-// (ver listParaAutoLiberarPorFaltaConfirmacao).
-const listParaLembretePresenca = async (horas) => {
-  const coluna = COLUNA_LEMBRETE_PRESENCA[horas];
-  const sql = `
-    SELECT r.id, r.dia, r.horario, r.usuario_id,
-           pac.nome AS pac_nome, pac.sobrenome AS pac_sobrenome, pac.email AS pac_email,
-           prof.nome AS prof_nome, prof.sobrenome AS prof_sobrenome, prof.genero AS prof_genero
-    FROM reservas r
-    LEFT JOIN usuario pac ON r.usuario_id = pac.id
-    LEFT JOIN usuario prof ON r.profissional_id = prof.id
-    WHERE r.status = 'confirmado'
-      AND r.presenca_confirmada = 0
-      AND r.${coluna} = 0
-      AND TIMESTAMP(r.dia, r.horario) > NOW() + INTERVAL 15 HOUR
-      AND TIMESTAMP(r.dia, r.horario) <= NOW() + INTERVAL ${horas} HOUR
-      AND pac.email IS NOT NULL
-  `;
-  const [rows] = await dbPromise.query(sql);
-  return rows;
-};
-
-// Marca este lembrete e os de antecedência maior, que já venceram e não devem mais sair.
-const marcarLembretePresencaEnviado = async (id, horas) => {
-  const colunas = Object.keys(COLUNA_LEMBRETE_PRESENCA)
-    .filter((h) => Number(h) >= horas)
-    .map((h) => `${COLUNA_LEMBRETE_PRESENCA[h]} = 1`);
-  await dbPromise.query(`UPDATE reservas SET ${colunas.join(', ')} WHERE id = ?`, [id]);
-};
-
 const marcarPresencaConfirmada = async (id) => {
   await dbPromise.query('UPDATE reservas SET presenca_confirmada = 1 WHERE id = ?', [id]);
 };
@@ -250,55 +208,27 @@ const confirmarPresenca = async (id, usuario_id) => {
     'UPDATE reservas SET presenca_confirmada = 1 WHERE id = ? AND usuario_id = ? AND status = "confirmado"',
     [id, usuario_id]
   );
-  return result.affectedRows > 0;
-};
-
-// Consultas confirmadas que entraram na janela final (15h antes) sem que o
-// paciente tenha confirmado presença — liberadas automaticamente para outro paciente.
-const listParaAutoLiberarPorFaltaConfirmacao = async () => {
-  const sql = `
-    SELECT r.id, r.dia, r.horario,
-           pac.nome AS pac_nome, pac.sobrenome AS pac_sobrenome, pac.email AS pac_email,
-           prof.id AS prof_id, prof.nome AS prof_nome, prof.sobrenome AS prof_sobrenome,
-           prof.email AS prof_email, prof.genero AS prof_genero
-    FROM reservas r
-    LEFT JOIN usuario pac ON r.usuario_id = pac.id
-    LEFT JOIN usuario prof ON r.profissional_id = prof.id
-    WHERE r.status = 'confirmado'
-      AND r.presenca_confirmada = 0
-      AND (r.lembrete_presenca_48h = 1 OR r.lembrete_presenca_36h = 1 OR r.lembrete_presenca_24h = 1 OR r.lembrete_presenca_18h = 1 OR r.lembrete_presenca_16h = 1)
-      AND TIMESTAMP(r.dia, r.horario) > NOW()
-      AND TIMESTAMP(r.dia, r.horario) <= NOW() + INTERVAL 15 HOUR
-  `;
-  const [rows] = await dbPromise.query(sql);
-  return rows;
-};
-
-const autoLiberarPorFaltaConfirmacao = async (id) => {
-  await dbPromise.query("UPDATE reservas SET status = 'liberado' WHERE id = ?", [id]);
+  return { encontrada: result.affectedRows > 0, mudou: result.changedRows > 0 };
 };
 
 module.exports = {
   ZERAR_PRESENCA,
   marcarPresencaConfirmada,
   createReserva,
-  listUrgenciasSemRespostaHaUmaHora,
-  marcarLembreteUrgenciaEnviado,
   getByUsuarioId,
   list,
   patchUpdate,
   setCancelado,
+  setLiberado,
+  setTransferido,
+  moverParaVaga,
   setAusente,
   setAtendido,
   setNegado,
   editarReserva,
   negarConflitantes,
-  encerrarVagasPreenchidas,
+  listarVagasNoHorario,
   getConflitantes,
-  listParaLembretePresenca,
-  marcarLembretePresencaEnviado,
   confirmarPresenca,
-  listParaAutoLiberarPorFaltaConfirmacao,
-  autoLiberarPorFaltaConfirmacao,
 };
 

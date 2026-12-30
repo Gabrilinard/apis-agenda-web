@@ -1,27 +1,25 @@
 const express = require('express');
-const { promisify } = require('util');
 const { upload, USE_S3 } = require('../middlewares/upload');
 const { authenticate } = require('../middlewares/auth');
-const reservasModel = require('../models/reservasModel');
 const usuariosModel = require('../models/usuariosModel');
 const contatosModel = require('../models/contatosModel');
 const { estaAberta } = require('../constants/statusReserva');
 const { autorizarReserva, exigirMudancaPara } = require('../services/permissoes');
 const { definirParticipantes, criarReserva } = require('../services/reservas/criacao');
 const { validarMudanca, atualizarReserva } = require('../services/reservas/atualizacao');
+const { marcarFalta, marcarAtendido, negarReserva, cancelarReserva } = require('../services/reservas/desfecho');
+const { confirmarPresenca } = require('../services/presenca');
 const { editarReserva } = require('../services/reservas/edicao');
 const { passouDoPrazoDeCancelar } = require('../services/reservas/cancelamento');
 const { bloquearSeReincidente } = require('../services/reservas/bloqueioPorFalta');
 const { definirFiltro, listarReservas } = require('../services/reservas/listagem');
 const { avisarNegada } = require('../services/reservas/avisosMudancaStatus');
 
-const marcarFalta = promisify(reservasModel.setAusente);
-const marcarAtendido = promisify(reservasModel.setAtendido);
-const negarReserva = promisify(reservasModel.setNegado);
-
 const router = express.Router();
 
 router.use(authenticate);
+
+const atorDaReserva = (req) => ({ id: req.userId, papel: req.papel });
 
 const caminhoDoArquivo = (file) => {
   if (!file) return null;
@@ -81,7 +79,7 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
   if (recusa) return res.status(recusa.status).json({ error: recusa.error });
 
   try {
-    await atualizarReserva(req.params.id, req.reserva, mudanca);
+    await atualizarReserva(req.params.id, req.reserva, mudanca, atorDaReserva(req));
     res.status(200).json({ message: 'Reserva atualizada com sucesso' });
   } catch (e) {
     console.error('[atualizar reserva]', e.message);
@@ -91,7 +89,7 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
 
 router.patch('/reservas/:id/confirmar-presenca', async (req, res) => {
   try {
-    const ok = await reservasModel.confirmarPresenca(req.params.id, req.userId);
+    const ok = await confirmarPresenca(req.params.id, req.userId);
     if (!ok) return res.status(404).json({ error: 'Reserva não encontrada.' });
     res.json({ success: true, message: 'Presença confirmada!' });
   } catch {
@@ -107,7 +105,7 @@ router.delete('/reservas/:id', autorizarReserva('cancelar'), exigirMudancaPara('
   }
 
   try {
-    await reservasModel.setCancelado(req.params.id);
+    await cancelarReserva(req.params.id, req.reserva, atorDaReserva(req));
     res.json({ message: 'Consulta cancelada com sucesso!' });
   } catch {
     res.status(500).json({ error: 'Erro ao cancelar a consulta.' });
@@ -116,8 +114,8 @@ router.delete('/reservas/:id', autorizarReserva('cancelar'), exigirMudancaPara('
 
 router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), exigirMudancaPara('ausente'), async (req, res) => {
   try {
-    const { affectedRows } = await marcarFalta(req.params.id, req.body?.motivoFalta);
-    if (!affectedRows) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
+    const marcou = await marcarFalta(req.params.id, req.reserva, atorDaReserva(req), req.body?.motivoFalta);
+    if (!marcou) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
     res.json({ success: true, message: 'Status atualizado para ausente e motivo registrado' });
   } catch {
     return res.status(500).json({ success: false, message: 'Erro ao atualizar status' });
@@ -128,8 +126,8 @@ router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), exigirMu
 
 router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), exigirMudancaPara('atendido'), async (req, res) => {
   try {
-    const { affectedRows } = await marcarAtendido(req.params.id);
-    if (!affectedRows) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
+    const marcou = await marcarAtendido(req.params.id, req.reserva, atorDaReserva(req));
+    if (!marcou) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
     res.json({ success: true, message: 'Status atualizado para atendido' });
   } catch {
     res.status(500).json({ success: false, message: 'Erro ao atualizar status' });
@@ -139,7 +137,7 @@ router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), 
 router.patch('/reservas/negado/:id', autorizarReserva('negar'), exigirMudancaPara('negado'), async (req, res) => {
   const { motivoNegacao } = req.body || {};
   try {
-    await negarReserva(req.params.id, 'negado', motivoNegacao);
+    await negarReserva(req.params.id, req.reserva, atorDaReserva(req), 'negado', motivoNegacao);
     res.json({ message: 'Reserva atualizada com sucesso!' });
   } catch {
     return res.status(500).json({ error: 'Erro ao atualizar reserva' });
@@ -152,7 +150,7 @@ router.patch('/reservas/negado/:id', autorizarReserva('negar'), exigirMudancaPar
 
 router.patch('/reservas/editar/:id', autorizarReserva('editar'), exigirMudancaPara('pendente'), async (req, res) => {
   try {
-    await editarReserva(req.params.id, req.reserva, req.body || {});
+    await editarReserva(req.params.id, req.reserva, req.body || {}, atorDaReserva(req));
     res.status(200).json({ message: 'Reserva editada e aguardando confirmação do professor!' });
   } catch {
     res.status(500).json({ error: 'Erro ao atualizar reserva' });
