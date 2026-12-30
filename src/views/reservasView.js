@@ -8,7 +8,8 @@ const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
 const { emailPedidoRecebido, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailBloqueioPaciente } = require('../email');
 const { authenticate } = require('../middlewares/auth');
-const { autorizarReserva, respostaDoPacientePermitida } = require('../services/permissoes');
+const { autorizarReserva, respostaDoPacientePermitida, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA } = require('../services/permissoes');
+const { statusValido, estaAberta, podeMudar } = require('../constants/statusReserva');
 const { registrarAceite } = require('../services/presenca');
 
 const router = express.Router();
@@ -48,6 +49,7 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
   const naPropriaAgenda = solicitante.tipoUsuario === 'profissional' && Number(profissionalIdFinal) === req.userId;
   const usuarioIdFinal = naPropriaAgenda ? (usuario_id || null) : req.userId;
   const statusFinal = naPropriaAgenda ? (status || 'pendente') : 'pendente';
+  if (!estaAberta(statusFinal)) return res.status(400).json({ error: 'Status inválido para uma nova consulta.' });
 
   if (usuarioIdFinal) {
     const bloqueio = await usuariosModel.getBloqueio(usuarioIdFinal);
@@ -204,6 +206,15 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
     body = { status: body.status };
   }
 
+  if (body.status !== undefined && !statusValido(body.status)) {
+    return res.status(400).json({ error: 'Status inválido.' });
+  }
+  // Sem status novo, só dá para mexer (data, horário) em consulta ainda em aberto.
+  const mudancaPermitida = body.status === undefined
+    ? estaAberta(req.reserva.status)
+    : podeMudar(req.reserva.status, body.status);
+  if (!mudancaPermitida) return res.status(409).json({ error: MENSAGEM_MUDANCA_INVALIDA });
+
   try {
     await new Promise((resolve, reject) => {
       reservasModel.patchUpdate(id, body, (err) => err ? reject(err) : resolve());
@@ -261,6 +272,10 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
               }).catch(e => console.error('[confirmado notificacao profissional]', e.message));
             }
 
+            reservasModel.encerrarVagasPreenchidas(id, reserva.profissional_id, dia, horario)
+              .then(() => vagasModel.expirarOutras(reserva.profissional_id, dia, horario, 0))
+              .catch(e => console.error('[vaga preenchida]', e.message));
+
             const motivoSubstituicao = 'Horário preenchido por outro paciente';
             reservasModel.getConflitantes(id, reserva.profissional_id, dia, horario, (errConf, conflitantes) => {
               if (errConf || !conflitantes?.length) return;
@@ -316,17 +331,10 @@ router.patch('/reservas/:id/confirmar-presenca', async (req, res) => {
   }
 });
 
-router.delete('/reservas/:id', async (req, res) => {
+// Cancela a consulta. A linha continua no banco, com status cancelado.
+router.delete('/reservas/:id', autorizarReserva('cancelar'), exigirMudancaPara('cancelado'), async (req, res) => {
+  const { reserva } = req;
   try {
-    const [[reserva]] = await dbPromise.query(
-      'SELECT usuario_id, profissional_id, dia, horario FROM reservas WHERE id = ? LIMIT 1',
-      [req.params.id]
-    );
-    if (!reserva) return res.status(404).json({ message: 'Reserva não encontrada.' });
-    if (reserva.usuario_id !== req.userId && reserva.profissional_id !== req.userId) {
-      return res.status(403).json({ message: 'Você não tem permissão para excluir esta reserva.' });
-    }
-
     if (reserva.usuario_id === req.userId) {
       const [ano, mes, diaNum] = String(reserva.dia).split('T')[0].split('-').map(Number);
       const [hh, mm] = String(reserva.horario).split(':').map(Number);
@@ -338,17 +346,14 @@ router.delete('/reservas/:id', async (req, res) => {
       }
     }
 
-    reservasModel.deleteById(req.params.id, (err, result) => {
-      if (err) return res.status(500).json({ error: 'Erro ao excluir reserva' });
-      if (!result || result.affectedRows === 0) return res.status(404).json({ message: 'Reserva não encontrada.' });
-      res.json({ message: 'Reserva removida com sucesso!' });
-    });
+    await reservasModel.setCancelado(req.params.id);
+    res.json({ message: 'Consulta cancelada com sucesso!' });
   } catch (e) {
-    res.status(500).json({ error: 'Erro ao excluir reserva' });
+    res.status(500).json({ error: 'Erro ao cancelar a consulta.' });
   }
 });
 
-router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), (req, res) => {
+router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), exigirMudancaPara('ausente'), (req, res) => {
   const reservaAntes = req.reserva;
 
   reservasModel.setAusente(req.params.id, req.body?.motivoFalta, async (err, result) => {
@@ -386,7 +391,7 @@ router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), (req, re
   });
 });
 
-router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), (req, res) => {
+router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), exigirMudancaPara('atendido'), (req, res) => {
   reservasModel.setAtendido(req.params.id, (err, result) => {
     if (err) return res.status(500).json({ success: false, message: 'Erro ao atualizar status' });
     if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
@@ -394,7 +399,7 @@ router.put('/reservas/marcarAtendido/:id', autorizarReserva('marcar_atendido'), 
   });
 });
 
-router.patch('/reservas/negado/:id', autorizarReserva('negar'), async (req, res) => {
+router.patch('/reservas/negado/:id', autorizarReserva('negar'), exigirMudancaPara('negado'), async (req, res) => {
   const { motivoNegacao } = req.body || {};
   try {
     await new Promise((resolve, reject) => {
@@ -428,12 +433,13 @@ router.patch('/reservas/negado/:id', autorizarReserva('negar'), async (req, res)
   }
 });
 
-router.patch('/reservas/editar/:id', autorizarReserva('editar'), async (req, res) => {
+router.patch('/reservas/editar/:id', autorizarReserva('editar'), exigirMudancaPara('pendente'), async (req, res) => {
   try {
     const { dia, horario } = req.body || {};
     const atual = req.reserva;
 
-    if (atual.status !== 'liberado' && (String(atual.dia).split('T')[0] !== String(dia).split('T')[0] || atual.horario !== horario)) {
+    // Só vira vaga o horário que esta consulta ainda ocupava.
+    if (estaAberta(atual.status) && (String(atual.dia).split('T')[0] !== String(dia).split('T')[0] || atual.horario !== horario)) {
       await new Promise((resolve) => {
         reservasModel.createReserva({
           nome: atual.nome, sobrenome: atual.sobrenome, telefone: atual.telefone, email: atual.email,

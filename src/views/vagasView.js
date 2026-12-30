@@ -7,6 +7,8 @@ const { authenticate } = require('../middlewares/auth');
 
 const { ZERAR_PRESENCA } = require('../models/reservasModel');
 const { registrarAceite } = require('../services/presenca');
+const { MENSAGEM_MUDANCA_INVALIDA } = require('../services/permissoes');
+const { podeMudar } = require('../constants/statusReserva');
 
 const router = express.Router();
 
@@ -78,8 +80,9 @@ const processarJanelaDesempate = async (chave) => {
     );
     await registrarAceite(reservaParaMover.id, notif.dia, notif.horario);
 
+    // Quem liberou pode já ter usado a mesma reserva para pedir outro horário: aí ela não é mais a vaga.
     if (notif.reserva_liberada_id) {
-      await dbPromise.query('UPDATE reservas SET status = "transferido" WHERE id = ?', [notif.reserva_liberada_id]);
+      await dbPromise.query('UPDATE reservas SET status = "transferido" WHERE id = ? AND status = "liberado"', [notif.reserva_liberada_id]);
     }
 
     await vagasModel.aceitarNotificacao(notif.id);
@@ -140,6 +143,7 @@ router.post('/vagas/liberar/:reservaId', async (req, res) => {
     if (reserva.usuario_id !== req.userId) {
       return res.status(403).json({ error: 'Você não tem permissão para liberar esta reserva.' });
     }
+    if (!podeMudar(reserva.status, 'liberado')) return res.status(409).json({ error: MENSAGEM_MUDANCA_INVALIDA });
 
     await dbPromise.query('UPDATE reservas SET status = "liberado" WHERE id = ?', [reservaId]);
 
