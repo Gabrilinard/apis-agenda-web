@@ -151,7 +151,7 @@ const expirarOutras = async (profissional_id, dia, horario, exceto_id) => {
 
 const getReservasCandidatoDisponiveis = async (usuario_id, profissional_id) => {
   const [rows] = await dbPromise.query(`
-    SELECT id, dia, horario, is_urgente
+    SELECT id, dia, horario, is_urgente, status
     FROM reservas
     WHERE usuario_id = ? AND profissional_id = ? AND status IN ('pendente', 'confirmado')
     ORDER BY created_at DESC, id DESC

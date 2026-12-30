@@ -1,4 +1,6 @@
-const reservasModel = require('../models/reservasModel');
+const lembretesModel = require('../models/lembretesModel');
+const { TIPO, SISTEMA } = require('../constants/eventosReserva');
+const { registrarEvento, registrarMudancaDeStatus } = require('../services/reservas/eventos');
 const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
 const { emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao } = require('../email');
@@ -48,7 +50,8 @@ const enviarLembretesHoras = async (reservas, horas) => {
     }
 
     try {
-      await reservasModel.marcarLembretePresencaEnviado(r.id, horas);
+      await lembretesModel.marcarLembretePresencaEnviado(r.id, horas);
+      await registrarEvento({ reservaId: r.id, tipo: TIPO.LEMBRETE, ator: SISTEMA });
     } catch (e) {
       console.error('[confirmacao presenca] erro ao marcar lembrete enviado:', e.message);
     }
@@ -61,7 +64,7 @@ const enviarLembretesHoras = async (reservas, horas) => {
 const checkLembretesPresenca = async () => {
   for (const horas of HORAS_LEMBRETE_PRESENCA) {
     try {
-      const reservas = await reservasModel.listParaLembretePresenca(horas);
+      const reservas = await lembretesModel.listParaLembretePresenca(horas);
       await enviarLembretesHoras(reservas, horas);
     } catch (e) {
       console.error(`[confirmacao presenca] erro ao buscar reservas para lembrete (${horas}h):`, e.message);
@@ -72,7 +75,7 @@ const checkLembretesPresenca = async () => {
 const checkAutoLiberacao = async () => {
   let reservas;
   try {
-    reservas = await reservasModel.listParaAutoLiberarPorFaltaConfirmacao();
+    reservas = await lembretesModel.listParaAutoLiberarPorFaltaConfirmacao();
   } catch (e) {
     console.error('[confirmacao presenca] erro ao buscar reservas para auto-liberação:', e.message);
     return;
@@ -84,7 +87,9 @@ const checkAutoLiberacao = async () => {
     const diaFmt = formatarDataBR(r.dia);
 
     try {
-      await reservasModel.autoLiberarPorFaltaConfirmacao(r.id);
+      const liberou = await lembretesModel.autoLiberarPorFaltaConfirmacao(r.id);
+      if (!liberou) continue;
+      await registrarMudancaDeStatus(r.id, 'confirmado', 'liberado', SISTEMA);
     } catch (e) {
       console.error('[confirmacao presenca] erro ao liberar automaticamente:', e.message);
       continue;

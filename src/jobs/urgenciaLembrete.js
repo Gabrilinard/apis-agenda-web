@@ -1,4 +1,4 @@
-const reservasModel = require('../models/reservasModel');
+const lembretesModel = require('../models/lembretesModel');
 const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
 const { emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente } = require('../email');
@@ -21,7 +21,7 @@ const formatHorasDecorridas = (createdAt) => {
 const checkLembretesUrgencia = async () => {
   let urgencias;
   try {
-    urgencias = await reservasModel.listUrgenciasSemRespostaHaUmaHora();
+    urgencias = await lembretesModel.listUrgenciasSemRespostaHaUmaHora();
   } catch (e) {
     console.error('[lembrete urgencia] erro ao buscar urgências pendentes:', e.message);
     return;
@@ -69,7 +69,7 @@ const checkLembretesUrgencia = async () => {
     ]);
 
     try {
-      await reservasModel.marcarLembreteUrgenciaEnviado(r.id);
+      await lembretesModel.marcarLembreteUrgenciaEnviado(r.id);
     } catch (e) {
       console.error('[lembrete urgencia] erro ao marcar lembrete enviado:', e.message);
     }
