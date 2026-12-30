@@ -139,6 +139,28 @@ const emailNovaConsulta = async ({ profissionalEmail, profissionalNome, profissi
   `);
 };
 
+const emailPedidoRecebido = async ({ pacienteEmail, pacienteNome, profissionalNome, profissionalGenero, dia, horario, isUrgente }) => {
+  const diaBR = String(dia || '').replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1');
+  const diaStr = dia ? `<tr><td style="padding:6px 0;color:#666;font-size:13px">${isUrgente ? 'Data preferida' : 'Data'}</td><td style="padding:6px 0;font-weight:600">${diaBR}</td></tr>` : '';
+  const horStr = horario ? `<tr><td style="padding:6px 0;color:#666;font-size:13px">${isUrgente ? 'Horário preferido' : 'Horário'}</td><td style="padding:6px 0;font-weight:600">${horario}</td></tr>` : '';
+  const avisoUrgencia = isUrgente
+    ? '<p style="background:#FFF3EE;border-left:4px solid #E8611A;padding:12px 16px;border-radius:6px"><strong>Se os sintomas piorarem ou houver risco de vida, não espere a resposta: ligue 192 (SAMU).</strong></p>'
+    : '';
+  const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
+  await send(pacienteEmail, `Recebemos seu pedido de ${isUrgente ? 'urgência' : 'consulta'} — Agende Aqui`, `
+    <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
+      <h2 style="color:#1B4D3E">Recebemos seu pedido</h2>
+      <p>Olá <strong>${pacienteNome}</strong>,</p>
+      <p>Seu pedido de ${isUrgente ? 'atendimento urgente' : 'consulta'} com <strong>${profissionalTratado}</strong> foi enviado. Ele <strong>ainda não está confirmado</strong>: avisaremos quando o profissional responder.</p>
+      ${avisoUrgencia}
+      <table style="width:100%;border-collapse:collapse;margin:16px 0">
+        ${diaStr}${horStr}
+      </table>
+      <p style="color:#666;font-size:13px">Acompanhe a resposta em Minhas Consultas.</p>
+    </div>
+  `);
+};
+
 const emailConsultaRemarcada = async ({ pacienteEmail, pacienteNome, profissionalNome, profissionalGenero, novoDia, novoHorario }) => {
   const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
   await send(pacienteEmail, 'Novo horário proposto — Agende Aqui', `
@@ -388,4 +410,4 @@ const emailRedefinicaoSenha = async ({ userEmail, userName, token }) => {
   `);
 };
 
-module.exports = { emailLiberacaoSlot, emailNotificacaoVaga, emailConfirmacaoVaga, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente, emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao, emailBloqueioPaciente, emailRedefinicaoSenha };
+module.exports = { emailPedidoRecebido, emailLiberacaoSlot, emailNotificacaoVaga, emailConfirmacaoVaga, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente, emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao, emailBloqueioPaciente, emailRedefinicaoSenha };
