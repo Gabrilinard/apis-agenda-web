@@ -1,5 +1,19 @@
 const { dbPromise, pool } = require('../db');
 
+const COLUNA_LEMBRETE_PRESENCA = {
+  48: 'lembrete_presenca_48h',
+  36: 'lembrete_presenca_36h',
+  24: 'lembrete_presenca_24h',
+  18: 'lembrete_presenca_18h',
+  16: 'lembrete_presenca_16h',
+};
+
+// Mudou a data ou a hora: a presença e os lembretes valiam para o horário antigo. Sem zerar,
+// a consulta nova poderia ser liberada sem nenhum aviso ao paciente.
+const ZERAR_PRESENCA = ['presenca_confirmada', ...Object.values(COLUNA_LEMBRETE_PRESENCA)]
+  .map((coluna) => `${coluna} = 0`)
+  .join(', ');
+
 const createReserva = (payload, cb) => {
   const {
     nome,
@@ -95,7 +109,7 @@ const patchUpdate = (id, payload, cb) => {
     values.push(horario);
   }
   if (dia !== undefined || horario !== undefined) {
-    updates.push('reagendado_em = NOW()');
+    updates.push('reagendado_em = NOW()', ZERAR_PRESENCA);
   }
   if (horarioFinal !== undefined) {
     updates.push('horarioFinal = ?');
@@ -153,7 +167,7 @@ const setNegado = (id, status, motivoNegacao, cb) => {
 
 const editarReserva = async (id, payload) => {
   const { dia, horario, horarioFinal, qntd_pessoa } = payload;
-  await dbPromise.query('UPDATE reservas SET dia = ?, horario = ?, horarioFinal = ?, qntd_pessoa = ?, status = ?, reagendado_em = NOW() WHERE id = ?', [
+  await dbPromise.query(`UPDATE reservas SET dia = ?, horario = ?, horarioFinal = ?, qntd_pessoa = ?, status = ?, reagendado_em = NOW(), ${ZERAR_PRESENCA} WHERE id = ?`, [
     dia,
     horario,
     horarioFinal,
@@ -187,14 +201,8 @@ const marcarLembreteUrgenciaEnviado = async (id) => {
   await dbPromise.query('UPDATE reservas SET lembrete_urgencia_enviado_em = NOW() WHERE id = ?', [id]);
 };
 
-const COLUNA_LEMBRETE_PRESENCA = {
-  48: 'lembrete_presenca_48h',
-  36: 'lembrete_presenca_36h',
-  24: 'lembrete_presenca_24h',
-  18: 'lembrete_presenca_18h',
-  16: 'lembrete_presenca_16h',
-};
-
+// Dentro das 15h finais não há mais lembrete. Quem nunca foi avisado também não é liberado
+// (ver listParaAutoLiberarPorFaltaConfirmacao).
 const listParaLembretePresenca = async (horas) => {
   const coluna = COLUNA_LEMBRETE_PRESENCA[horas];
   const sql = `
@@ -207,7 +215,7 @@ const listParaLembretePresenca = async (horas) => {
     WHERE r.status = 'confirmado'
       AND r.presenca_confirmada = 0
       AND r.${coluna} = 0
-      AND TIMESTAMP(r.dia, r.horario) > NOW()
+      AND TIMESTAMP(r.dia, r.horario) > NOW() + INTERVAL 15 HOUR
       AND TIMESTAMP(r.dia, r.horario) <= NOW() + INTERVAL ${horas} HOUR
       AND pac.email IS NOT NULL
   `;
@@ -215,9 +223,16 @@ const listParaLembretePresenca = async (horas) => {
   return rows;
 };
 
+// Marca este lembrete e os de antecedência maior, que já venceram e não devem mais sair.
 const marcarLembretePresencaEnviado = async (id, horas) => {
-  const coluna = COLUNA_LEMBRETE_PRESENCA[horas];
-  await dbPromise.query(`UPDATE reservas SET ${coluna} = 1 WHERE id = ?`, [id]);
+  const colunas = Object.keys(COLUNA_LEMBRETE_PRESENCA)
+    .filter((h) => Number(h) >= horas)
+    .map((h) => `${COLUNA_LEMBRETE_PRESENCA[h]} = 1`);
+  await dbPromise.query(`UPDATE reservas SET ${colunas.join(', ')} WHERE id = ?`, [id]);
+};
+
+const marcarPresencaConfirmada = async (id) => {
+  await dbPromise.query('UPDATE reservas SET presenca_confirmada = 1 WHERE id = ?', [id]);
 };
 
 const confirmarPresenca = async (id, usuario_id) => {
@@ -254,6 +269,8 @@ const autoLiberarPorFaltaConfirmacao = async (id) => {
 };
 
 module.exports = {
+  ZERAR_PRESENCA,
+  marcarPresencaConfirmada,
   createReserva,
   listUrgenciasSemRespostaHaUmaHora,
   marcarLembreteUrgenciaEnviado,
