@@ -6,6 +6,7 @@ const config = require('../config');
 const { dbPromise, pool } = require('../db');
 const usuariosModel = require('../models/usuariosModel');
 const reservasModel = require('../models/reservasModel');
+const { formatarDataISO } = require('../utils/data');
 const formulariosModel = require('../models/formulariosModel');
 const { serializeLogin } = require('../serializers/authSerializer');
 const { emailRedefinicaoSenha } = require('../email');
@@ -24,7 +25,6 @@ const PACIENTES_DEMO = [
   { nome: 'Diana', sobrenome: 'Demonstração', email: 'diana.demo@sistema.local', cpf: '00000000004', telefone: '(11) 90000-0004' },
 ];
 
-const formatarDataISO = (date) => date.toISOString().split('T')[0];
 
 const obterOuCriarPacienteDemo = async (demo) => {
   const [rows] = await dbPromise.query('SELECT id FROM usuario WHERE email = ? LIMIT 1', [demo.email]);

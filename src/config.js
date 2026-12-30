@@ -1,3 +1,8 @@
+// Dia e horário das consultas são gravados sem fuso, sempre na hora de Brasília. O servidor
+// precisa usar a mesma hora, onde quer que esteja hospedado.
+const FUSO = { nome: 'America/Sao_Paulo', deslocamento: '-03:00' };
+process.env.TZ = FUSO.nome;
+
 const parseCorsOrigins = (value) => {
   if (!value) return null;
   return String(value)
@@ -14,6 +19,7 @@ if (!process.env.JWT_SECRET) {
 
 const config = {
   port: Number(process.env.PORT) || 3000,
+  fuso: FUSO,
   jwtSecret: process.env.JWT_SECRET,
   cors: {
     origins:
