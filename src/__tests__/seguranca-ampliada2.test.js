@@ -61,7 +61,7 @@ describe('GET /user/:id agora exige autenticação (segurança)', () => {
   });
 
   test('com token válido, a rota continua funcionando (não ficou quebrada, só deixou de ser pública)', async () => {
-    dbRouter.on(/SELECT id, nome, email, tipoUsuario FROM usuario WHERE id/, () => [
+    dbRouter.on(/SELECT id, nome, [\s\S]* FROM usuario WHERE id = \? LIMIT 1/, () => [
       { id: 1, nome: 'Ana', email: 'ana@teste.com', tipoUsuario: 'paciente' },
     ]);
     const res = await request(app).get('/user/1').set('Authorization', `Bearer ${tokenPara(1)}`);
