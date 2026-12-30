@@ -5,7 +5,8 @@ const { emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao } = requ
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
-const HORAS_LEMBRETE_PRESENCA = [48, 36, 24, 18, 16];
+// Do mais próximo ao mais distante: ao enviar um, os maiores ficam marcados e não saem juntos.
+const HORAS_LEMBRETE_PRESENCA = [16, 18, 24, 36, 48];
 
 const formatarDataBR = (dia) => {
   const [ano, mes, diaNum] = String(dia).split('T')[0].split('-');

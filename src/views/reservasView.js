@@ -9,6 +9,7 @@ const notificacoesPacienteModel = require('../models/notificacoesPacienteModel')
 const { emailPedidoRecebido, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailBloqueioPaciente } = require('../email');
 const { authenticate } = require('../middlewares/auth');
 const { autorizarReserva, respostaDoPacientePermitida } = require('../services/permissoes');
+const { registrarAceite } = require('../services/presenca');
 
 const router = express.Router();
 
@@ -65,8 +66,12 @@ router.post('/reservas', upload.single('arquivo_urgencia'), async (req, res) => 
       status: statusFinal, is_urgente: isUrgenteBoolean, descricao_urgencia, arquivo_urgencia, modalidade_urgencia, turno_urgencia,
       modalidade, valor
     },
-    (err, result) => {
+    async (err, result) => {
       if (err) return res.status(500).json({ error: 'Erro ao processar a reserva.' });
+
+      if (statusFinal === 'confirmado') {
+        await registrarAceite(result.insertId, dia, horario).catch(e => console.error('[presenca automatica]', e.message));
+      }
 
       if (profissionalIdFinal) {
         dbPromise.query('SELECT nome, sobrenome, email, genero FROM usuario WHERE id = ? LIMIT 1', [profissionalIdFinal])
@@ -205,6 +210,9 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
     });
 
     const newStatus = body.status;
+    const presencaConfirmada = newStatus === 'confirmado'
+      && await registrarAceite(id, body.dia || req.reserva.dia, body.horario || req.reserva.horario)
+        .catch(e => { console.error('[presenca automatica]', e.message); return false; });
     const NOTIFIABLE = new Set(['confirmado', 'aguardando_confirmacao_paciente', 'negado']);
     if (NOTIFIABLE.has(newStatus)) {
       try {
@@ -234,14 +242,14 @@ router.patch('/reservas/:id', autorizarReserva('atualizar'), async (req, res) =>
               profissionalEmail: reserva.prof_email,
               profissionalNome,
               profissionalGenero,
-              dia, horario,
+              dia, horario, presencaConfirmada,
             }).catch(e => console.error('[confirmado email]', e.message));
 
             const [anoC, mesC, diaNumC] = dia.split('-');
             notificacoesPacienteModel.criar({
               usuario_id: reserva.usuario_id,
               reserva_id: reserva.id,
-              mensagem: `${profissionalNome} confirmou sua consulta para ${diaNumC}/${mesC}/${anoC} às ${horario}.`,
+              mensagem: `${profissionalNome} confirmou sua consulta para ${diaNumC}/${mesC}/${anoC} às ${horario}.${presencaConfirmada ? ' Como faltam menos de 24h, sua presença já está confirmada. Se não puder ir, libere o horário.' : ''}`,
             }).catch(e => console.error('[confirmado notificacao paciente]', e.message));
 
             if (reserva.reagendado_em) {
