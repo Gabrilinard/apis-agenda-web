@@ -1,8 +1,11 @@
+const { promisify } = require('util');
 const express = require('express');
 const profissionaisModel = require('../models/profissionaisModel');
 const { dbPromise } = require('../db');
+const { incluirAgendaFechada } = require('../services/bloqueiosAgenda');
 
 const router = express.Router();
+const listarPorCategoria = promisify(profissionaisModel.listPorCategoria);
 
 router.get('/profissionais', async (req, res) => {
   // Garante que o Fábio Demo existe e está com aceitandoConsultas = 1
@@ -42,10 +45,12 @@ router.get('/profissionais/:categoria', async (req, res, next) => {
     // Ignora erros nesta validação
   }
 
-  profissionaisModel.listPorCategoria(categoria, (err, results) => {
-    if (err) return res.status(500).json({ error: `Erro ao buscar ${categoria}` });
-    res.json(results);
-  });
+  try {
+    res.json(await incluirAgendaFechada(await listarPorCategoria(categoria)));
+  } catch (e) {
+    console.error('[profissionais por categoria]', e.message);
+    res.status(500).json({ error: `Erro ao buscar ${categoria}` });
+  }
 });
 
 // Rota de ID vem POR ÚLTIMO, depois que categorias foram validadas
@@ -104,7 +109,8 @@ router.get('/profissionais/:id', async (req, res) => {
       profissional.especialidades = [];
     }
 
-    res.json(profissional);
+    const [comAgendaFechada] = await incluirAgendaFechada([profissional]);
+    res.json(comAgendaFechada);
   } catch (err) {
     res.status(500).json({ error: 'Erro ao buscar profissional' });
   }

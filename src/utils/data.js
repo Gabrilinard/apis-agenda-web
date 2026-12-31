@@ -7,4 +7,13 @@ const formatarDataISO = (data) => [
   String(data.getDate()).padStart(2, '0'),
 ].join('-');
 
-module.exports = { mesmoDia, formatarDataISO };
+// Recusa também dias que não existem, como 2027-02-30.
+const diaValido = (dia) => {
+  if (typeof dia !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+  const data = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(data.getTime()) && data.toISOString().startsWith(dia);
+};
+
+const formatarDataBR = (dia) => dia.split('-').reverse().join('/');
+
+module.exports = { mesmoDia, formatarDataISO, formatarDataBR, diaValido };

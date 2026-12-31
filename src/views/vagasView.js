@@ -7,6 +7,7 @@ const { authenticate } = require('../middlewares/auth');
 const { MENSAGEM_MUDANCA_INVALIDA } = require('../services/permissoes');
 const { liberarReserva } = require('../services/reservas/desfecho');
 const { disputarVaga } = require('../services/vagas/aceite');
+const { recusaPorAgendaFechada } = require('../services/bloqueiosAgenda');
 const { podeMudar } = require('../constants/statusReserva');
 
 const router = express.Router();
@@ -79,6 +80,9 @@ router.post('/vagas/notificar', async (req, res) => {
     return res.status(403).json({ error: 'Você não tem permissão para notificar candidatos por esta agenda.' });
   }
   try {
+    const fechada = await recusaPorAgendaFechada(profissional_id, dia);
+    if (fechada) return res.status(fechada.status).json({ error: fechada.error });
+
     const { id: notificacaoId, token } = await vagasModel.criarNotificacao({
       profissional_id, reserva_liberada_id, dia, horario, horarioFinal, usuario_notificado_id, reserva_candidato_id,
     });
@@ -129,6 +133,9 @@ router.post('/vagas/aceitar/:notificacaoId', async (req, res) => {
     if (notif.usuario_notificado_id !== req.userId) {
       return res.status(403).json({ error: 'Esta notificação não pertence a você.' });
     }
+
+    const fechada = await recusaPorAgendaFechada(notif.profissional_id, notif.dia);
+    if (fechada) return res.status(fechada.status).json({ error: fechada.error });
 
     const resultado = await disputarVaga(notif, notificacaoId, token);
     if (!resultado.ok) {
