@@ -12,6 +12,7 @@ const { validarMudanca, atualizarReserva } = require('../services/reservas/atual
 const { marcarFalta, marcarAtendido, negarReserva, cancelarReserva } = require('../services/reservas/desfecho');
 const { confirmarPresenca } = require('../services/presenca');
 const { editarReserva } = require('../services/reservas/edicao');
+const { recusaPorAgendaFechada } = require('../services/bloqueiosAgenda');
 const { passouDoPrazoDeCancelar } = require('../services/reservas/cancelamento');
 const { bloquearSeReincidente } = require('../services/reservas/bloqueioPorFalta');
 const { definirFiltro, listarReservas } = require('../services/reservas/listagem');
@@ -42,6 +43,9 @@ router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) =>
         error: `Este paciente está temporariamente impedido de agendar novas consultas até ${ate} (${bloqueio.motivo_bloqueio || 'faltas em consultas confirmadas'}).`,
       });
     }
+
+    const fechada = !participantes.naPropriaAgenda && await recusaPorAgendaFechada(participantes.profissional_id, req.body.dia);
+    if (fechada) return res.status(fechada.status).json({ error: fechada.error });
 
     const id = await criarReserva(req.body, participantes, {
       arquivoUrgencia: await salvarArquivo(req.file),
@@ -152,6 +156,9 @@ router.patch('/reservas/negado/:id', autorizarReserva('negar'), exigirMudancaPar
 
 router.patch('/reservas/editar/:id', autorizarReserva('editar'), exigirMudancaPara('pendente'), async (req, res) => {
   try {
+    const fechada = req.papel === 'paciente' && await recusaPorAgendaFechada(req.reserva.profissional_id, req.body?.dia);
+    if (fechada) return res.status(fechada.status).json({ error: fechada.error });
+
     await editarReserva(req.params.id, req.reserva, req.body || {}, atorDaReserva(req));
     res.status(200).json({ message: 'Reserva editada e aguardando confirmação do professor!' });
   } catch {
