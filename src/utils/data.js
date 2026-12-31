@@ -16,4 +16,10 @@ const diaValido = (dia) => {
 
 const formatarDataBR = (dia) => dia.split('-').reverse().join('/');
 
-module.exports = { mesmoDia, formatarDataISO, formatarDataBR, diaValido };
+// '9:00', '09:00' e '09:00:00' são o mesmo horário.
+const formatarHorario = (horario) => {
+  const partes = String(horario || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  return partes ? `${partes[1].padStart(2, '0')}:${partes[2]}` : '';
+};
+
+module.exports = { mesmoDia, formatarDataISO, formatarDataBR, diaValido, formatarHorario };

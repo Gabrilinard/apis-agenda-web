@@ -13,6 +13,7 @@ const { marcarFalta, marcarAtendido, negarReserva, cancelarReserva } = require('
 const { confirmarPresenca } = require('../services/presenca');
 const { editarReserva } = require('../services/reservas/edicao');
 const { recusaPorAgendaFechada } = require('../services/bloqueiosAgenda');
+const { recusaPorHorarioOcupado } = require('../services/horariosOcupados');
 const { passouDoPrazoDeCancelar } = require('../services/reservas/cancelamento');
 const { bloquearSeReincidente } = require('../services/reservas/bloqueioPorFalta');
 const { definirFiltro, listarReservas } = require('../services/reservas/listagem');
@@ -46,6 +47,10 @@ router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) =>
 
     const fechada = !participantes.naPropriaAgenda && await recusaPorAgendaFechada(participantes.profissional_id, req.body.dia);
     if (fechada) return res.status(fechada.status).json({ error: fechada.error });
+
+    const escolheuHorario = !participantes.naPropriaAgenda && !ehUrgente(req.body);
+    const ocupado = escolheuHorario && await recusaPorHorarioOcupado(participantes.profissional_id, req.body);
+    if (ocupado) return res.status(ocupado.status).json({ error: ocupado.error });
 
     const id = await criarReserva(req.body, participantes, {
       arquivoUrgencia: await salvarArquivo(req.file),
@@ -158,6 +163,9 @@ router.patch('/reservas/editar/:id', autorizarReserva('editar'), exigirMudancaPa
   try {
     const fechada = req.papel === 'paciente' && await recusaPorAgendaFechada(req.reserva.profissional_id, req.body?.dia);
     if (fechada) return res.status(fechada.status).json({ error: fechada.error });
+
+    const ocupado = req.papel === 'paciente' && await recusaPorHorarioOcupado(req.reserva.profissional_id, req.body, req.reserva.id);
+    if (ocupado) return res.status(ocupado.status).json({ error: ocupado.error });
 
     await editarReserva(req.params.id, req.reserva, req.body || {}, atorDaReserva(req));
     res.status(200).json({ message: 'Reserva editada e aguardando confirmação do professor!' });
