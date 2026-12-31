@@ -7,6 +7,7 @@ const { salvarArquivo } = require('../services/armazenamento');
 const { estaAberta } = require('../constants/statusReserva');
 const { autorizarReserva, exigirMudancaPara } = require('../services/permissoes');
 const { definirParticipantes, criarReserva } = require('../services/reservas/criacao');
+const { ehUrgente, avaliarTriagem } = require('../services/reservas/triagem');
 const { validarMudanca, atualizarReserva } = require('../services/reservas/atualizacao');
 const { marcarFalta, marcarAtendido, negarReserva, cancelarReserva } = require('../services/reservas/desfecho');
 const { confirmarPresenca } = require('../services/presenca');
@@ -30,6 +31,10 @@ router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) =>
     const participantes = await definirParticipantes(req.body, { id: req.userId, tipo });
     if (!estaAberta(participantes.status)) return res.status(400).json({ error: 'Status inválido para uma nova consulta.' });
 
+    const precisaDeTriagem = ehUrgente(req.body) && !participantes.naPropriaAgenda;
+    const { recusa, alertas } = precisaDeTriagem ? avaliarTriagem(req.body) : {};
+    if (recusa) return res.status(recusa.status).json(recusa.corpo);
+
     const bloqueio = participantes.usuario_id && await usuariosModel.getBloqueio(participantes.usuario_id);
     if (bloqueio) {
       const ate = new Date(bloqueio.bloqueado_ate).toLocaleDateString('pt-BR');
@@ -40,6 +45,7 @@ router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) =>
 
     const id = await criarReserva(req.body, participantes, {
       arquivoUrgencia: await salvarArquivo(req.file),
+      alertasTriagem: alertas,
       solicitanteId: req.userId,
     });
     res.json({ success: true, id });
