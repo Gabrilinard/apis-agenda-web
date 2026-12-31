@@ -26,12 +26,13 @@ const createReserva = (payload, cb) => {
     arquivo_urgencia,
     modalidade_urgencia,
     turno_urgencia,
+    alertas_triagem,
     modalidade,
     valor
   } = payload;
 
   const sql =
-    'INSERT INTO reservas (nome, sobrenome, telefone, email, dia, horario, horarioFinal, qntd_pessoa, usuario_id, profissional_id, status, is_urgente, descricao_urgencia, arquivo_urgencia, modalidade_urgencia, turno_urgencia, modalidade, valor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    'INSERT INTO reservas (nome, sobrenome, telefone, email, dia, horario, horarioFinal, qntd_pessoa, usuario_id, profissional_id, status, is_urgente, descricao_urgencia, arquivo_urgencia, modalidade_urgencia, turno_urgencia, alertas_triagem, modalidade, valor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
   pool.query(
     sql,
     [
@@ -51,6 +52,7 @@ const createReserva = (payload, cb) => {
       arquivo_urgencia,
       modalidade_urgencia || null,
       turno_urgencia || null,
+      alertas_triagem ? JSON.stringify(alertas_triagem) : null,
       modalidade || null,
       valor || null
     ],

@@ -5,6 +5,7 @@ const profissionaisModel = require('../../models/profissionaisModel');
 const { TIPO } = require('../../constants/eventosReserva');
 const { registrarAceite } = require('../presenca');
 const { registrarEvento } = require('./eventos');
+const { ehUrgente } = require('./triagem');
 const { avisarNovaReserva } = require('./avisosNovaReserva');
 
 const inserirReserva = promisify(reservasModel.createReserva);
@@ -33,13 +34,14 @@ const definirParticipantes = async (corpo, solicitante) => {
   };
 };
 
-const criarReserva = async (corpo, participantes, { arquivoUrgencia, solicitanteId }) => {
+const criarReserva = async (corpo, participantes, { arquivoUrgencia, alertasTriagem, solicitanteId }) => {
   const { naPropriaAgenda, ...dono } = participantes;
   const dados = {
     ...corpo,
     ...dono,
-    is_urgente: corpo.is_urgente === 'true' || corpo.is_urgente === true,
+    is_urgente: ehUrgente(corpo),
     arquivo_urgencia: arquivoUrgencia,
+    alertas_triagem: alertasTriagem,
   };
 
   const { insertId } = await inserirReserva(dados);

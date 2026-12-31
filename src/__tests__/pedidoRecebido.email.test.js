@@ -15,6 +15,7 @@ jest.mock('../db', () => {
 const config = require('../config');
 const { createApp } = require('../app');
 const dbRouter = require('../db').__router;
+const { SINTOMAS } = require('../constants/sintomasAlerta');
 
 const app = createApp();
 const tokenPara = (id) => jwt.sign({ id }, config.jwtSecret, { expiresIn: '1h' });
@@ -75,7 +76,8 @@ describe('POST /reservas — e-mail de pedido recebido', () => {
 
   test('em urgência, orienta a ligar para o 192', async () => {
     prepararBanco('paciente');
-    await pedir(1, { is_urgente: true, descricao_urgencia: 'dor de dente' });
+    const respostas = Object.fromEntries(SINTOMAS.map((sintoma) => [sintoma, false]));
+    await pedir(1, { is_urgente: true, descricao_urgencia: 'dor de dente', alertas_triagem: { respostas } });
     await esperarEnvios(2);
 
     expect(pedidosRecebidos()).toHaveLength(1);
