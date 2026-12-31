@@ -3,6 +3,7 @@ const express = require('express');
 const profissionaisModel = require('../models/profissionaisModel');
 const { dbPromise } = require('../db');
 const { incluirAgendaFechada } = require('../services/bloqueiosAgenda');
+const { listarHorariosOcupados } = require('../services/horariosOcupados');
 
 const router = express.Router();
 const listarPorCategoria = promisify(profissionaisModel.listPorCategoria);
@@ -110,7 +111,7 @@ router.get('/profissionais/:id', async (req, res) => {
     }
 
     const [comAgendaFechada] = await incluirAgendaFechada([profissional]);
-    res.json(comAgendaFechada);
+    res.json({ ...comAgendaFechada, horariosOcupados: await listarHorariosOcupados(profissional.id) });
   } catch (err) {
     res.status(500).json({ error: 'Erro ao buscar profissional' });
   }

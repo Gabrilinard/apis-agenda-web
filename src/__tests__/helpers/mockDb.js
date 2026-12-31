@@ -13,6 +13,7 @@ const createQueryRouter = () => {
   const defaultRoutes = [
     { sqlPattern: /INSERT INTO (log_acesso|reserva_eventos)/, handler: () => ({ insertId: 1, affectedRows: 1 }) },
     { sqlPattern: /FROM bloqueios_agenda/, handler: () => [] },
+    { sqlPattern: /FROM reservas WHERE profissional_id = \? AND LEFT\(dia, 10\) BETWEEN .* status = 'confirmado'/, handler: () => [] },
   ];
 
   const resolveFor = (sql, params) => {
