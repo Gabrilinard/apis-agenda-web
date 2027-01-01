@@ -11,6 +11,8 @@ const REGRAS = {
   marcar_atendido: ['profissional'],
   editar: ['paciente', 'profissional'],
   enviar_formulario: ['paciente'],
+  ver_exames: ['paciente', 'profissional'],
+  compartilhar_exames: ['paciente'],
 };
 
 const papelNaReserva = (reserva, userId) => {

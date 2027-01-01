@@ -273,7 +273,7 @@ const excluirConta = async (usuarioId) => {
     'SELECT arquivo_urgencia FROM reservas WHERE usuario_id = ? AND arquivo_urgencia IS NOT NULL',
     [usuarioId]
   );
-  const arquivosLocais = reservasDoUsuario.map((r) => r.arquivo_urgencia).filter(Boolean);
+  const arquivos = reservasDoUsuario.map((r) => r.arquivo_urgencia).filter(Boolean);
 
   const [formulariosDoUsuario] = await dbPromise.query(
     `SELECT f.conteudo FROM formularios f
@@ -284,11 +284,14 @@ const excluirConta = async (usuarioId) => {
   formulariosDoUsuario.forEach((f) => {
     try {
       const conteudo = JSON.parse(f.conteudo);
-      if (conteudo && conteudo.anexoExame) arquivosLocais.push(conteudo.anexoExame);
+      if (conteudo && conteudo.anexoExame) arquivos.push(conteudo.anexoExame);
     } catch {
       // conteúdo não é um JSON válido — sem anexo a limpar aqui
     }
   });
+
+  const [exames] = await dbPromise.query('SELECT arquivo FROM documentos_paciente WHERE usuario_id = ?', [usuarioId]);
+  arquivos.push(...exames.map(({ arquivo }) => arquivo));
 
   await dbPromise.query('DELETE FROM notificacoes_vaga WHERE profissional_id = ? OR usuario_notificado_id = ?', [usuarioId, usuarioId]);
   await dbPromise.query('DELETE FROM notificacoes_profissional WHERE profissional_id = ?', [usuarioId]);
@@ -296,7 +299,7 @@ const excluirConta = async (usuarioId) => {
 
   const [result] = await dbPromise.query('DELETE FROM usuario WHERE id = ?', [usuarioId]);
 
-  return { affectedRows: result.affectedRows, arquivosLocais };
+  return { affectedRows: result.affectedRows, arquivos };
 };
 
 // Remove só o lado profissional da conta: a conta em si (login, histórico como

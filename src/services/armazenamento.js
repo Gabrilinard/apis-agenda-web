@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const jwt = require('jsonwebtoken');
-const { S3Client, GetObjectCommand, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const config = require('../config');
 const { identificarTipo } = require('./tipoArquivo');
@@ -46,6 +46,17 @@ const extrairChaveS3 = (salvo) => {
   return caminho.startsWith(prefixo) ? caminho.slice(prefixo.length) : caminho.replace(/^\//, '');
 };
 
+// Se o arquivo já não existir ou o armazenamento falhar, quem chamou segue em frente.
+const apagarArquivo = async (salvo) => {
+  if (!salvo) return;
+  try {
+    if (USE_S3) await s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: extrairChaveS3(salvo) }));
+    else await fs.promises.unlink(path.join(uploadsDir, path.basename(salvo)));
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('[apagar arquivo]', e.message);
+  }
+};
+
 // Link de 5 minutos para a rota /uploads. O token leva quem pediu, para registrar quem abriu,
 // já que um <a href> comum não envia o cabeçalho Authorization.
 const getFileUrl = async (salvo, usuarioId) => {
@@ -59,4 +70,4 @@ const getFileUrl = async (salvo, usuarioId) => {
 const gerarLinkS3 = (chave) =>
   getSignedUrl(s3, new GetObjectCommand({ Bucket: S3_BUCKET, Key: chave }), { expiresIn: 60 });
 
-module.exports = { USE_S3, uploadsDir, salvarArquivo, getFileUrl, gerarLinkS3 };
+module.exports = { USE_S3, uploadsDir, salvarArquivo, apagarArquivo, getFileUrl, gerarLinkS3 };
