@@ -3,6 +3,7 @@ const { TIPO, SISTEMA } = require('../constants/eventosReserva');
 const { registrarEvento, registrarMudancaDeStatus } = require('../services/reservas/eventos');
 const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
+const { criarToken } = require('../services/linkPresenca');
 const { emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao } = require('../email');
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -32,6 +33,7 @@ const enviarLembretesHoras = async (reservas, horas) => {
         horario: r.horario,
         horasRestantes: horas,
         ultimoAviso,
+        token: criarToken(r),
       });
     } catch (e) {
       console.error('[confirmacao presenca] erro ao enviar e-mail de lembrete:', e.message);

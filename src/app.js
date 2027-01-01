@@ -8,6 +8,7 @@ const { dbPromise } = require('./db');
 const { PROFISSIONAL_DEMO } = require('./constants/profissionalDemo');
 
 const authView = require('./views/authView');
+const presencaView = require('./views/presencaView');
 const uploadsView = require('./views/uploadsView');
 const profissionaisView = require('./views/profissionaisView');
 const empresasView = require('./views/empresasView');
@@ -110,13 +111,14 @@ const createApp = () => {
   app.use(express.urlencoded({ extended: true }));
 
   app.use(authView);
-  // uploadsView, profissionaisView e empresasView são as únicas rotas públicas (sem
+  // presencaView, uploadsView, profissionaisView e empresasView são as únicas rotas públicas (sem
   // login) do sistema. Ficam montadas antes de qualquer roteador com `router.use(authenticate)`
   // global (reservasView, formulariosView, usuariosView, vagasView) porque, no Express,
   // um `router.use(middleware)` sem path bloqueia TODA requisição que passa por aquele
   // roteador — mesmo as que não têm rota correspondente nele. Se um roteador autenticado
   // for montado antes de um público, o público nunca é alcançado (era o caso de
   // GET /profissionais, que retornava 401 mesmo devendo ser público).
+  app.use(presencaView);
   app.use(uploadsView);
   app.use(profissionaisView);
   app.use(empresasView);
