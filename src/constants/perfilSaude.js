@@ -1,7 +1,8 @@
 // As mesmas perguntas de src/utils/perguntas/saudeGeral.js, no cliente.
 const TEXTOS = [
   'outraComorbidade', 'cirurgias', 'cirurgiasDetalhe', 'medicamentos', 'medicamentosDetalhe',
-  'anticoagulantes', 'anticoagulantesDetalhe', 'alergias', 'alergiasDetalhe', 'fumo', 'alcool', 'acucar',
+  'anticoagulantes', 'anticoagulantesDetalhe', 'alergias', 'alergiasDetalhe',
+  'gestacao', 'gestacaoDetalhe', 'fumo', 'alcool', 'acucar',
 ];
 const LISTAS = ['comorbidades', 'proteses', 'historicoFamiliar'];
 
