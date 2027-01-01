@@ -1,18 +1,10 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
 const usuariosModel = require('../models/usuariosModel');
 const auditModel = require('../models/auditModel');
 const { authenticate } = require('../middlewares/auth');
 const { buscaCpfLimiter } = require('../middlewares/rateLimit');
 const { apenasProfissional } = require('../services/permissoes');
-
-const uploadsDir = path.join(__dirname, '../../uploads');
-const apagarArquivoLocal = (stored) => {
-  if (!stored || /^https?:\/\//.test(stored)) return; // URL do S3, não é arquivo local
-  const filename = path.basename(stored.split('?')[0]);
-  fs.unlink(path.join(uploadsDir, filename), () => {}); // best-effort: se já não existir, ignora
-};
+const { apagarArquivo } = require('../services/armazenamento');
 
 const router = express.Router();
 
@@ -114,9 +106,9 @@ router.delete('/usuarios/:id', async (req, res) => {
       ip: req.ip,
       detalhe: `usuario ${req.userId} excluído`,
     });
-    const { affectedRows, arquivosLocais } = await usuariosModel.excluirConta(req.params.id);
+    const { affectedRows, arquivos } = await usuariosModel.excluirConta(req.params.id);
     if (!affectedRows) return res.status(404).json({ error: 'Usuário não encontrado.' });
-    arquivosLocais.forEach(apagarArquivoLocal);
+    await Promise.all(arquivos.map(apagarArquivo));
     res.json({ message: 'Conta excluída com sucesso.' });
   } catch (err) {
     res.status(500).json({ error: 'Erro ao excluir conta.' });
