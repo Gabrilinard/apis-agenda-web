@@ -14,6 +14,7 @@ const createQueryRouter = () => {
     { sqlPattern: /INSERT INTO (log_acesso|reserva_eventos)/, handler: () => ({ insertId: 1, affectedRows: 1 }) },
     { sqlPattern: /SELECT arquivo FROM documentos_paciente/, handler: () => [] },
     { sqlPattern: /conteudo, updated_at FROM formularios WHERE profissional_id/, handler: () => [] },
+    { sqlPattern: /SELECT DISTINCT reserva_id FROM formularios/, handler: () => [] },
     { sqlPattern: /FROM classificacoes/, handler: () => [] },
     { sqlPattern: /FROM bloqueios_agenda/, handler: () => [] },
     { sqlPattern: /FROM reservas WHERE profissional_id = \? AND LEFT\(dia, 10\) BETWEEN .* status = 'confirmado'/, handler: () => [] },

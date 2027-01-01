@@ -57,8 +57,8 @@ const emailLiberacaoSlot = async ({ pacienteEmail, pacienteNome, profissionalEma
   `);
 };
 
-const emailNotificacaoVaga = async ({ candidatoEmail, candidatoNome, profissionalNome, profissionalGenero, dia, horario, notificacaoId, token }) => {
-  const link = `${APP_URL}/MinhasConsultas?aceitar_vaga=${notificacaoId}&token=${token}`;
+const emailNotificacaoVaga = async ({ candidatoEmail, candidatoNome, profissionalNome, profissionalGenero, dia, horario }) => {
+  const link = `${APP_URL}/minhas-consultas`;
   const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
   await send(candidatoEmail, 'Uma vaga se abriu para você! — Agende Aqui', `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
@@ -331,7 +331,8 @@ const emailUrgenciaLembretePaciente = async ({ pacienteEmail, pacienteNome, prof
   `);
 };
 
-const emailConfirmarPresenca = async ({ pacienteEmail, pacienteNome, profissionalNome, profissionalGenero, dia, horario, horasRestantes, ultimoAviso }) => {
+const emailConfirmarPresenca = async ({ pacienteEmail, pacienteNome, profissionalNome, profissionalGenero, dia, horario, horasRestantes, ultimoAviso, token }) => {
+  const linkConfirmar = `${APP_URL}/confirmar-presenca?token=${token}`;
   const linkConsultas = `${APP_URL}/minhas-consultas`;
   const profissionalTratado = getNomeComTitulo(profissionalGenero, profissionalNome);
   const faltamStr = horasRestantes ? `faltam cerca de <strong>${horasRestantes}h</strong>` : 'está chegando';
@@ -345,10 +346,11 @@ const emailConfirmarPresenca = async ({ pacienteEmail, pacienteNome, profissiona
       <h2 style="color:#1B4D3E">Sua consulta está chegando!</h2>
       <p>Olá <strong>${pacienteNome}</strong>,</p>
       <p>Sua consulta com <strong>${profissionalTratado}</strong> é no dia <strong>${dia}</strong> às <strong>${horario}</strong> — ${faltamStr}.</p>
-      <p>Você confirma presença? Se não puder comparecer, libere o horário para que outro paciente possa aproveitá-lo.</p>
-      <a href="${linkConsultas}" style="display:inline-block;background:#1B4D3E;color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;margin-top:8px">
+      <p>Você vai à consulta? É só um clique, sem precisar entrar na sua conta:</p>
+      <a href="${linkConfirmar}" style="display:inline-block;background:#1B4D3E;color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;margin-top:8px">
         Confirmar presença
       </a>
+      <p>Não vai poder ir? <a href="${linkConsultas}" style="color:#1B4D3E">Libere o horário</a> para que outro paciente possa aproveitá-lo.</p>
       ${avisoUltimo}
       <p style="color:#888;font-size:12px;margin-top:16px">Se você não confirmar presença até 15 horas antes do horário marcado, ele será liberado automaticamente para outro paciente.</p>
       <p style="color:#888;font-size:12px;margin-top:8px"><strong>Atenção:</strong> se você confirmar presença mas ainda assim faltar, e isso acontecer pela 2ª vez, sua conta fica temporariamente impedida de agendar novas consultas por 60 dias.</p>

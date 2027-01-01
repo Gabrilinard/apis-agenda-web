@@ -31,7 +31,13 @@ const listarDosPacientes = async (profissionalId, pacientes) => {
   return formularios;
 };
 
+const listarReservasComFormulario = async (reservaIds) => {
+  const [linhas] = await dbPromise.query('SELECT DISTINCT reserva_id FROM formularios WHERE reserva_id IN (?)', [reservaIds]);
+  return linhas.map(({ reserva_id: id }) => id);
+};
+
 module.exports = {
+  listarReservasComFormulario,
   upsertByReservaIds,
   findByReservaId,
   listarDosPacientes

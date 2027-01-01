@@ -83,7 +83,7 @@ router.post('/vagas/notificar', async (req, res) => {
     const fechada = await recusaPorAgendaFechada(profissional_id, dia);
     if (fechada) return res.status(fechada.status).json({ error: fechada.error });
 
-    const { id: notificacaoId, token } = await vagasModel.criarNotificacao({
+    const { id: notificacaoId } = await vagasModel.criarNotificacao({
       profissional_id, reserva_liberada_id, dia, horario, horarioFinal, usuario_notificado_id, reserva_candidato_id,
     });
 
@@ -98,8 +98,6 @@ router.post('/vagas/notificar', async (req, res) => {
         profissionalGenero: prof.genero,
         dia,
         horario,
-        notificacaoId,
-        token,
       }).catch(e => console.error('[notificar] email error:', e.message));
     }
 
