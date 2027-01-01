@@ -13,6 +13,7 @@ const REGRAS = {
   enviar_formulario: ['paciente'],
   ver_exames: ['paciente', 'profissional'],
   compartilhar_exames: ['paciente'],
+  priorizar: ['profissional'],
 };
 
 const papelNaReserva = (reserva, userId) => {
