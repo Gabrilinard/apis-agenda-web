@@ -12,6 +12,7 @@ const uploadsView = require('./views/uploadsView');
 const profissionaisView = require('./views/profissionaisView');
 const empresasView = require('./views/empresasView');
 const bloqueiosAgendaView = require('./views/bloqueiosAgendaView');
+const perfilSaudeView = require('./views/perfilSaudeView');
 const reservasView = require('./views/reservasView');
 const notificacoesPacienteView = require('./views/notificacoesPacienteView');
 const formulariosView = require('./views/formulariosView');
@@ -118,6 +119,7 @@ const createApp = () => {
   app.use(profissionaisView);
   app.use(empresasView);
   app.use(bloqueiosAgendaView);
+  app.use(perfilSaudeView);
   app.use(reservasView);
   app.use(notificacoesPacienteView);
   app.use(formulariosView);
