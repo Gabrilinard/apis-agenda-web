@@ -416,4 +416,4 @@ const emailRedefinicaoSenha = async ({ userEmail, userName, token }) => {
   `);
 };
 
-module.exports = { emailPedidoRecebido, emailLiberacaoSlot, emailNotificacaoVaga, emailConfirmacaoVaga, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente, emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao, emailBloqueioPaciente, emailRedefinicaoSenha };
+module.exports = { send, APP_URL, emailPedidoRecebido, emailLiberacaoSlot, emailNotificacaoVaga, emailConfirmacaoVaga, emailNovaConsulta, emailConsultaConfirmada, emailConsultaRemarcada, emailConsultaNegada, emailNovaUrgencia, emailUrgenciaAceita, emailUrgenciaRemarcada, emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente, emailConfirmarPresenca, emailHorarioLiberadoPorFaltaConfirmacao, emailBloqueioPaciente, emailRedefinicaoSenha };

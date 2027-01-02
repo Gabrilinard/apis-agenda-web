@@ -22,7 +22,8 @@ const serializeLogin = (user, token) => {
       tipoUsuario: user.tipoUsuario || 'paciente',
       tipoProfissional: user.tipoProfissional || null,
       especialidades: parseEspecialidades(user.especialidades),
-      aceitandoConsultas: Number(user.aceitandoConsultas)
+      aceitandoConsultas: Number(user.aceitandoConsultas),
+      administrador: Boolean(user.administrador)
     }
   };
 };

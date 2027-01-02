@@ -1,6 +1,8 @@
 const { dbPromise } = require('../db');
 const contatosModel = require('../models/contatosModel');
+const registrosModel = require('../models/registrosModel');
 const { podeMudar } = require('../constants/statusReserva');
+const { SITUACAO } = require('../constants/registroProfissional');
 
 // Quem pode fazer o quê em uma reserva. Toda rota que altera reserva passa por aqui.
 const REGRAS = {
@@ -55,10 +57,9 @@ const exigirMudancaPara = (novoStatus) => (req, res, next) => {
   res.status(409).json({ error: MENSAGEM_MUDANCA_INVALIDA });
 };
 
-const apenasProfissional = async (req, res, next) => {
+const exigir = (podePassar, mensagem) => async (req, res, next) => {
   try {
-    const tipo = await contatosModel.buscarTipoUsuario(req.userId);
-    if (tipo !== 'profissional') return res.status(403).json({ error: 'Só profissionais podem fazer isso.' });
+    if (!await podePassar(req.userId)) return res.status(403).json({ error: mensagem });
     next();
   } catch (e) {
     console.error('[permissoes]', e.message);
@@ -66,4 +67,16 @@ const apenasProfissional = async (req, res, next) => {
   }
 };
 
-module.exports = { apenasProfissional, pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA };
+const apenasProfissional = exigir(
+  async (id) => await contatosModel.buscarTipoUsuario(id) === 'profissional',
+  'Só profissionais podem fazer isso.'
+);
+
+const apenasProfissionalVerificado = exigir(
+  async (id) => (await registrosModel.buscarProfissional(id))?.situacaoRegistro === SITUACAO.VERIFICADO,
+  'Você poderá fazer isso depois que seu registro profissional for verificado.'
+);
+
+const apenasAdministrador = exigir(registrosModel.ehAdministrador, 'Só administradores podem fazer isso.');
+
+module.exports = { apenasAdministrador, apenasProfissional, apenasProfissionalVerificado, pode, papelNaReserva, respostaDoPacientePermitida, autorizarReserva, exigirMudancaPara, MENSAGEM_MUDANCA_INVALIDA };

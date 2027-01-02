@@ -13,6 +13,7 @@ const { marcarFalta, marcarAtendido, negarReserva, cancelarReserva } = require('
 const { confirmarPresenca } = require('../services/presenca');
 const { editarReserva } = require('../services/reservas/edicao');
 const { recusaPorAgendaFechada } = require('../services/bloqueiosAgenda');
+const { recusaPorRegistro } = require('../services/registro/verificacao');
 const { recusaPorHorarioOcupado } = require('../services/horariosOcupados');
 const { passouDoPrazoDeCancelar } = require('../services/reservas/cancelamento');
 const { bloquearSeReincidente } = require('../services/reservas/bloqueioPorFalta');
@@ -44,6 +45,9 @@ router.post('/reservas', receberArquivo('arquivo_urgencia'), async (req, res) =>
         error: `Este paciente está temporariamente impedido de agendar novas consultas até ${ate} (${bloqueio.motivo_bloqueio || 'faltas em consultas confirmadas'}).`,
       });
     }
+
+    const semRegistro = await recusaPorRegistro(participantes.profissional_id, participantes.naPropriaAgenda);
+    if (semRegistro) return res.status(semRegistro.status).json({ error: semRegistro.error });
 
     const fechada = !participantes.naPropriaAgenda && await recusaPorAgendaFechada(participantes.profissional_id, req.body.dia);
     if (fechada) return res.status(fechada.status).json({ error: fechada.error });

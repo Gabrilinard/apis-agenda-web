@@ -8,11 +8,14 @@
     "start": "node index.js",
     "dev": "node index.js",
     "migrate": "node src/migrations/cli.js",
+    "cnes": "node src/scripts/atualizarCnes.js",
+    "admin": "node src/scripts/definirAdministrador.js",
     "test": "jest --runInBand"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1066.0",
     "@aws-sdk/s3-request-presigner": "^3.1093.0",
+    "basic-ftp": "^6.2.8",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.0.0",
