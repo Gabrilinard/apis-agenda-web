@@ -5,6 +5,7 @@ const usuariosModel = require('../models/usuariosModel');
 const contatosModel = require('../models/contatosModel');
 const { salvarArquivo } = require('../services/armazenamento');
 const { estaAberta } = require('../constants/statusReserva');
+const { motivoValido } = require('../constants/motivosFalta');
 const { autorizarReserva, exigirMudancaPara } = require('../services/permissoes');
 const { definirParticipantes, criarReserva } = require('../services/reservas/criacao');
 const { ehUrgente, avaliarTriagem } = require('../services/reservas/triagem');
@@ -128,8 +129,11 @@ router.delete('/reservas/:id', autorizarReserva('cancelar'), exigirMudancaPara('
 });
 
 router.put('/reservas/solicitar/:id', autorizarReserva('marcar_falta'), exigirMudancaPara('ausente'), async (req, res) => {
+  const { motivoFalta: observacao, categoriaFalta: motivo } = req.body || {};
+  if (!motivoValido(motivo)) return res.status(400).json({ error: 'Motivo da falta inválido.' });
+
   try {
-    const marcou = await marcarFalta(req.params.id, req.reserva, atorDaReserva(req), req.body?.motivoFalta);
+    const marcou = await marcarFalta(req.params.id, req.reserva, atorDaReserva(req), { observacao, motivo });
     if (!marcou) return res.status(404).json({ success: false, message: 'Reserva não encontrada' });
     res.json({ success: true, message: 'Status atualizado para ausente e motivo registrado' });
   } catch {

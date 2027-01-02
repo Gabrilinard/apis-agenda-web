@@ -50,7 +50,7 @@ beforeEach(() => {
   dbRouter.reset();
   eventos = [];
   dbRouter.on(/^INSERT INTO reserva_eventos/, (params) => {
-    eventos.push(params);
+    eventos.push(params.slice(0, 6));
     return { insertId: 1 };
   });
   dbRouter.on(/^(UPDATE|INSERT INTO)/, () => ({ affectedRows: 1, changedRows: 1, insertId: 55 }));

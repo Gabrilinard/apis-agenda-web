@@ -37,4 +37,6 @@ const PROFISSIONAL_DEMO = {
   cidade: 'São Paulo',
 };
 
-module.exports = { PROFISSIONAL_DEMO };
+const DOMINIO_EMAIL_DEMO = '@sistema.local';
+
+module.exports = { PROFISSIONAL_DEMO, DOMINIO_EMAIL_DEMO };
