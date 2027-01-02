@@ -23,6 +23,7 @@ const formulariosView = require('./views/formulariosView');
 const usuariosView = require('./views/usuariosView');
 const vagasView = require('./views/vagasView');
 const avaliacoesView = require('./views/avaliacoesView');
+const indicadoresView = require('./views/indicadoresView');
 
 // Garante que o Fábio Demo existe no banco com dados completos
 const garantirFabioDemoExiste = async () => {
@@ -128,6 +129,7 @@ const createApp = () => {
   app.use(perfilSaudeView);
   app.use(documentosView);
   app.use(prioridadeView);
+  app.use(indicadoresView);
   app.use(reservasView);
   app.use(notificacoesPacienteView);
   app.use(formulariosView);

@@ -10,7 +10,7 @@ const registrarEvento = async (evento) => {
   }
 };
 
-const registrarMudancaDeStatus = (reservaId, de, para, ator) =>
-  registrarEvento({ reservaId, tipo: TIPO_POR_STATUS[para], de, para, ator });
+const registrarMudancaDeStatus = (reservaId, de, para, ator, motivo) =>
+  registrarEvento({ reservaId, tipo: TIPO_POR_STATUS[para], de, para, ator, motivo });
 
 module.exports = { registrarEvento, registrarMudancaDeStatus };

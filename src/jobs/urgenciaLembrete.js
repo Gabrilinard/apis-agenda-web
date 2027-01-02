@@ -1,11 +1,10 @@
 const lembretesModel = require('../models/lembretesModel');
 const vagasModel = require('../models/vagasModel');
 const notificacoesPacienteModel = require('../models/notificacoesPacienteModel');
+const { DOMINIO_EMAIL_DEMO } = require('../constants/profissionalDemo');
 const { emailUrgenciaLembreteProfissional, emailUrgenciaLembretePaciente } = require('../email');
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
-
-const DOMINIO_EMAIL_DEMO = '@sistema.local';
 
 const ehEmailDemo = (email) => (email || '').toLowerCase().endsWith(DOMINIO_EMAIL_DEMO);
 
