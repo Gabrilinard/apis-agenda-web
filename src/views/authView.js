@@ -14,6 +14,8 @@ const { GENEROS_VALIDOS } = require('../utils/titulo');
 const { authenticate } = require('../middlewares/auth');
 const { loginLimiter, registerLimiter, forgotPasswordLimiter } = require('../middlewares/rateLimit');
 const auditModel = require('../models/auditModel');
+const { erroNoNumero } = require('../services/registro/numeroConselho');
+const { verificarAposCadastro } = require('../services/registro/verificacao');
 const { PROFISSIONAL_DEMO } = require('../constants/profissionalDemo');
 
 const router = express.Router();
@@ -280,8 +282,8 @@ const obterOuCriarProfissionalDemo = async () => {
       `INSERT INTO usuario
         (nome, sobrenome, telefone, email, senha, cpf, tipoUsuario, tipoProfissional, especialidadeMedica, genero, 
          valorConsulta, valorPresencial, valorOnline, valorDomiciliar, modalidade, descricao, publicoAtendido, 
-         horariosAtendimento, diasAtendimento, ufRegiao, cidade, aceitandoConsultas)
-       VALUES (?, ?, ?, ?, ?, ?, 'profissional', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+         horariosAtendimento, diasAtendimento, ufRegiao, cidade, aceitandoConsultas, situacaoRegistro)
+       VALUES (?, ?, ?, ?, ?, ?, 'profissional', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'verificado')`,
       [
         PROFISSIONAL_DEMO.nome, PROFISSIONAL_DEMO.sobrenome, PROFISSIONAL_DEMO.telefone, PROFISSIONAL_DEMO.email,
         senhaAleatoria, PROFISSIONAL_DEMO.cpf, PROFISSIONAL_DEMO.tipoProfissional, PROFISSIONAL_DEMO.especialidadeMedica,
@@ -445,25 +447,8 @@ router.post('/register', registerLimiter, async (req, res) => {
 
     const conselhoTrimmed = numeroConselho.trim();
 
-    const formatosConselho = {
-      medico:        { regex: /^CRM\/[A-Z]{2} \d{4,6}$/i,          exemplo: 'CRM/PI 425041' },
-      dentista:      { regex: /^CRO\/[A-Z]{2} \d{4,6}$/i,          exemplo: 'CRO/SP 12345' },
-      nutricionista: { regex: /^CRN-[1-9] \d{4,5}$/,               exemplo: 'CRN-3 12345' },
-      fisioterapeuta:{ regex: /^CREFITO-\d{1,2}\/\d{4,6}-[FT]$/i,  exemplo: 'CREFITO-8/123456-F' },
-      fonoaudiologo: { regex: /^CRFa\/[A-Z]{2} \d{4,5}$/i,         exemplo: 'CRFa/SP 12345' },
-      psicologo:     { regex: /^CRP \d{2}\/\d{4,6}$/,              exemplo: 'CRP 06/12345' },
-    };
-
-    const formato = formatosConselho[tipoProfissional];
-    if (formato) {
-      if (!formato.regex.test(conselhoTrimmed)) {
-        return res.status(400).json({
-          error: `Número do conselho inválido. Formato esperado: ${formato.exemplo}`,
-        });
-      }
-    } else if (!/^[A-Za-z0-9 \\/\-]{3,20}$/.test(conselhoTrimmed)) {
-      return res.status(400).json({ error: 'Número do conselho inválido.' });
-    }
+    const erroConselho = erroNoNumero(tipoProfissional, conselhoTrimmed);
+    if (erroConselho) return res.status(400).json({ error: erroConselho });
 
     const conselhoJaExiste = await usuariosModel.numeroConselhoExists(conselhoTrimmed);
     if (conselhoJaExiste) {
@@ -511,8 +496,9 @@ router.post('/register', registerLimiter, async (req, res) => {
       }
 
       values.push(upgradeUserId);
-      pool.query(`UPDATE usuario SET ${fields.join(', ')} WHERE id = ?`, values, (err) => {
+      pool.query(`UPDATE usuario SET ${fields.join(', ')} WHERE id = ?`, values, async (err) => {
         if (err) return res.status(400).json({ error: `Erro ao atualizar conta: ${err.sqlMessage}` });
+        await verificarAposCadastro(upgradeUserId);
         res.json({ message: 'Conta atualizada para profissional com sucesso!', id: upgradeUserId });
         seedConsultasDemo(upgradeUserId);
       });
@@ -630,7 +616,7 @@ router.post('/register', registerLimiter, async (req, res) => {
 
     query += ') VALUES (' + placeholders + ')';
 
-    pool.query(query, values, (err, results) => {
+    pool.query(query, values, async (err, results) => {
       if (err) {
         if (tipoUsuario === 'profissional') {
           const query2 = 'INSERT INTO usuario (nome, sobrenome, telefone, email, senha, cpf, tipoUsuario) VALUES (?, ?, ?, ?, ?, ?, ?)';
@@ -648,6 +634,7 @@ router.post('/register', registerLimiter, async (req, res) => {
         }
       } else {
         const userId = results.insertId;
+        if (tipoUsuario === 'profissional') await verificarAposCadastro(userId);
         auditModel.registrar({ usuarioId: userId, evento: 'cadastro', sucesso: true, ip: req.ip });
         res.json({ message: 'Usuário registrado com sucesso!', id: userId });
         if (tipoUsuario === 'profissional') seedConsultasDemo(userId);

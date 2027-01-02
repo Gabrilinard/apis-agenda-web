@@ -9,6 +9,7 @@ const { PROFISSIONAL_DEMO } = require('./constants/profissionalDemo');
 
 const authView = require('./views/authView');
 const presencaView = require('./views/presencaView');
+const registroProfissionalView = require('./views/registroProfissionalView');
 const uploadsView = require('./views/uploadsView');
 const profissionaisView = require('./views/profissionaisView');
 const empresasView = require('./views/empresasView');
@@ -71,8 +72,8 @@ const garantirFabioDemoExiste = async () => {
       `INSERT INTO usuario
         (nome, sobrenome, telefone, email, senha, cpf, tipoUsuario, tipoProfissional, especialidadeMedica, genero,
          valorConsulta, valorPresencial, valorOnline, valorDomiciliar, modalidade, descricao, publicoAtendido,
-         horariosAtendimento, diasAtendimento, ufRegiao, cidade, aceitandoConsultas)
-       VALUES (?, ?, ?, ?, ?, ?, 'profissional', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+         horariosAtendimento, diasAtendimento, ufRegiao, cidade, aceitandoConsultas, situacaoRegistro)
+       VALUES (?, ?, ?, ?, ?, ?, 'profissional', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'verificado')`,
       [
         PROFISSIONAL_DEMO.nome, PROFISSIONAL_DEMO.sobrenome, PROFISSIONAL_DEMO.telefone, PROFISSIONAL_DEMO.email,
         senhaAleatoria, PROFISSIONAL_DEMO.cpf, PROFISSIONAL_DEMO.tipoProfissional, PROFISSIONAL_DEMO.especialidadeMedica,
@@ -119,6 +120,7 @@ const createApp = () => {
   // for montado antes de um público, o público nunca é alcançado (era o caso de
   // GET /profissionais, que retornava 401 mesmo devendo ser público).
   app.use(presencaView);
+  app.use(registroProfissionalView);
   app.use(uploadsView);
   app.use(profissionaisView);
   app.use(empresasView);

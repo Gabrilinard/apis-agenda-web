@@ -1,12 +1,5 @@
 const { pool } = require('../db');
-
-const DIACRITICOS_REGEX = new RegExp('[' + String.fromCharCode(0x0300) + '-' + String.fromCharCode(0x036f) + ']', 'g');
-const normalizar = (str) =>
-  String(str || '')
-    .normalize('NFD')
-    .replace(DIACRITICOS_REGEX, '')
-    .toLowerCase()
-    .trim();
+const { categoriaDoTipo } = require('../utils/categoriaProfissional');
 
 const listProfissionais = (cb) => {
   const query = `
@@ -21,6 +14,7 @@ const listProfissionais = (cb) => {
       u.telefone
     FROM usuario u
     WHERE u.tipoUsuario = 'profissional'
+      AND u.situacaoRegistro = 'verificado'
       AND (u.empresa_id IS NULL OR u.empresa_id = 0)
       AND (u.aceitandoConsultas = 1 OR u.email = 'fabio.demo@sistema.local')
     ORDER BY u.nome ASC
@@ -28,48 +22,7 @@ const listProfissionais = (cb) => {
   pool.query(query, cb);
 };
 
-const ESPECIALIDADES_MEDICAS = [
-  'Clínico Geral',
-  'Oftalmologista',
-  'Cardiologista',
-  'Dermatologista',
-  'Pediatra',
-  'Ginecologista',
-  'Ortopedista',
-  'Neurologista',
-  'Psiquiatra',
-  'Endocrinologista',
-  'Gastroenterologista',
-  'Urologista',
-  'Otorrinolaringologista',
-  'Pneumologista',
-  'Reumatologista',
-  'Oncologista',
-  'Hematologista',
-  'Nefrologista',
-  'Anestesiologista',
-  'Radiologista',
-  'Patologista',
-  'Medicina do Trabalho',
-  'Medicina Esportiva',
-  'Geriatra',
-  'Mastologista',
-  'Proctologista',
-  'Angiologista',
-  'Cirurgião Geral',
-  'Cirurgião Plástico',
-  'Cirurgião Cardiovascular',
-  'Neurocirurgião',
-  'Cirurgião Pediátrico'
-];
-const ESPECIALIDADES_MEDICAS_NORM = new Set(ESPECIALIDADES_MEDICAS.map(normalizar));
-
-// tipoProfissional guarda, para médicos, a especialidade específica (ex: "Cardiologista")
-// e, para as demais categorias, o slug da categoria (ex: "fisioterapeuta"). A comparação é
-// feita normalizando acentos/caixa para tolerar variações vindas de telas antigas de edição.
 const listPorCategoria = (categoria, cb) => {
-  const categoriaNorm = normalizar(categoria);
-
   const query = `
     SELECT
       u.id,
@@ -94,6 +47,7 @@ const listPorCategoria = (categoria, cb) => {
     FROM usuario u
     LEFT JOIN avaliacoes a ON a.profissional_id = u.id
     WHERE u.tipoUsuario = 'profissional'
+      AND u.situacaoRegistro = 'verificado'
       AND (u.empresa_id IS NULL OR u.empresa_id = 0)
       AND (u.aceitandoConsultas = 1 OR u.email = 'fabio.demo@sistema.local')
     GROUP BY u.id
@@ -106,11 +60,9 @@ const listPorCategoria = (categoria, cb) => {
     const filtrados = rows.filter((row) => {
       // Fábio Demo sempre aparece na categoria médico
       if (row.email === 'fabio.demo@sistema.local') {
-        return categoriaNorm === 'medico';
+        return categoria === 'medico';
       }
-      const tipoNorm = normalizar(row.tipoProfissional);
-      if (categoriaNorm === 'medico') return ESPECIALIDADES_MEDICAS_NORM.has(tipoNorm);
-      return tipoNorm === categoriaNorm;
+      return categoriaDoTipo(row.tipoProfissional) === categoria;
     });
 
     cb(null, filtrados);

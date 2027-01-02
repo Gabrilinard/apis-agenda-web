@@ -1,12 +1,17 @@
+const { promisify } = require('util');
 const express = require('express');
 const usuariosModel = require('../models/usuariosModel');
 const auditModel = require('../models/auditModel');
 const { authenticate } = require('../middlewares/auth');
 const { buscaCpfLimiter } = require('../middlewares/rateLimit');
-const { apenasProfissional } = require('../services/permissoes');
+const { apenasProfissional, apenasProfissionalVerificado } = require('../services/permissoes');
+const registrosModel = require('../models/registrosModel');
+const { verificarSeMudou } = require('../services/registro/verificacao');
 const { apagarArquivo } = require('../services/armazenamento');
 
 const router = express.Router();
+const atualizarPerfil = promisify(usuariosModel.updatePerfil);
+const atualizarInformacoes = promisify(usuariosModel.updateInformacoes);
 
 router.use(authenticate);
 
@@ -25,7 +30,7 @@ router.get('/usuarios/solicitarDados/:id', (req, res) => {
   });
 });
 
-router.get('/usuarios/buscarPorCPF/:cpf', apenasProfissional, buscaCpfLimiter, (req, res) => {
+router.get('/usuarios/buscarPorCPF/:cpf', apenasProfissional, apenasProfissionalVerificado, buscaCpfLimiter, (req, res) => {
   const cpf = String(req.params.cpf || '').replace(/\D/g, '');
   if (cpf.length !== 11) {
     return res.status(400).json({ error: 'CPF deve conter 11 dígitos.' });
@@ -65,21 +70,29 @@ router.patch('/usuarios/:id/localizacao', (req, res) => {
   });
 });
 
-router.patch('/usuarios/:id/perfil', (req, res) => {
+router.patch('/usuarios/:id/perfil', async (req, res) => {
   if (!exigirDono(req, res)) return;
-  usuariosModel.updatePerfil(req.params.id, req.body || {}, (err, result) => {
-    if (err) return res.status(500).json({ error: 'Erro ao atualizar perfil.' });
-    if (!result || result.affectedRows === 0) return res.status(404).json({ error: 'Usuário não encontrado.' });
+  try {
+    const antes = await registrosModel.buscarProfissional(req.userId);
+    const { affectedRows } = await atualizarPerfil(req.params.id, req.body || {});
+    if (!affectedRows) return res.status(404).json({ error: 'Usuário não encontrado.' });
+    await verificarSeMudou(antes);
     res.json({ message: 'Perfil atualizado com sucesso.' });
-  });
+  } catch {
+    res.status(500).json({ error: 'Erro ao atualizar perfil.' });
+  }
 });
 
-router.patch('/usuarios/:id/informacoes', (req, res) => {
+router.patch('/usuarios/:id/informacoes', async (req, res) => {
   if (!exigirDono(req, res)) return;
-  usuariosModel.updateInformacoes(req.params.id, req.body || {}, (err) => {
-    if (err) return res.status(500).json({ error: 'Erro ao atualizar informações.' });
+  try {
+    const antes = await registrosModel.buscarProfissional(req.userId);
+    await atualizarInformacoes(req.params.id, req.body || {});
+    await verificarSeMudou(antes);
     res.json({ message: 'Informações atualizadas com sucesso.' });
-  });
+  } catch {
+    res.status(500).json({ error: 'Erro ao atualizar informações.' });
+  }
 });
 
 router.get('/usuarios/:id/status-ausencia', async (req, res) => {
